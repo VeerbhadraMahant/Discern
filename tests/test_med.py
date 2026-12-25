@@ -16,7 +16,6 @@ from discern.vision.grouping import InstanceGroup
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 SETTINGS = load_settings()
-K = SETTINGS.thresholds.agent.top_k_detectors
 TARGETS = ["car", "person"]
 
 def det(
