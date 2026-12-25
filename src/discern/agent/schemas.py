@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-SceneLabel = Literal["normal", "fog", "rain", "underwater", "low_light", "noise"]
+SceneLabel = Literal["normal", "fog", "rain", "low_light", "noise"]
 Illumination = Literal["dark", "dim", "normal", "bright"]
 Visibility = Literal["clear", "moderate", "poor"]
 ObjectScale = Literal["small", "medium", "large", "mixed"]

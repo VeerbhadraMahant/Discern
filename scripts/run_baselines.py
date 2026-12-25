@@ -22,14 +22,7 @@ from discern.eval.runner import (
 from discern.models.loading import load_adapter
 from discern.models.registry import load_registry
 
-DATASETS = [
-    "coco_val_clean",
-    "bdd100k_clear",
-    "bdd100k_rainy",
-    "bdd100k_night",
-    "hazydet_real",
-    "darkface",
-]
+DATASETS = ["bdd100k_clear", "bdd100k_rainy", "bdd100k_night"]
 DETECTORS = ["yolo-world-v2", "owlv2-base", "grounding-dino-base"]
 MLRUNS = Path(__file__).resolve().parents[1] / "mlruns"
 TRACKING_URI = f"sqlite:///{(MLRUNS / 'mlflow.db').as_posix()}"

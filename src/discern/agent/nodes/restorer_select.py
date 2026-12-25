@@ -12,7 +12,6 @@ RESTORER_FOR_SCENE: dict[SceneLabel, str] = {
     "noise": "denoise",
     "low_light": "lowlight",
     "normal": NONE,
-    "underwater": NONE,
 }
 
 

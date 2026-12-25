@@ -127,11 +127,10 @@ def test_restorer_select_rejects_unmapped_restorer() -> None:
     assert trace.events[-1].fallback_used is True
 
 
-@pytest.mark.parametrize("label", ["normal", "underwater"])
-def test_restorer_select_unmapped_scenes_skip_the_vlm(label: str) -> None:
+def test_restorer_select_unmapped_scene_skips_the_vlm() -> None:
     vlm = FakeVLM([])
     trace = TraceCollector()
-    assert restorer_select(vlm, trace, make_profile(label)).restorer == "none"
+    assert restorer_select(vlm, trace, make_profile("normal")).restorer == "none"
     assert vlm.prompts == [] and len(trace.events) == 1
 
 
