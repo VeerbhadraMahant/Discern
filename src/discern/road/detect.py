@@ -1,8 +1,6 @@
 """Road users: the closed-vocabulary detector mapped to road classes, and the auto-rickshaw
 relabel that COCO classes cannot provide."""
 
-from collections.abc import Sequence
-
 from discern.models.roles import Detection, Detector, Image
 from discern.road.schemas import MOTOR_VEHICLES, RoadClass
 from discern.vision.boxes import iou
