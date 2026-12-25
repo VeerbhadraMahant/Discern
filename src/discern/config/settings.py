@@ -127,6 +127,28 @@ class MonitorThresholds(_Frozen):
     drift_similarity: float  # best profile similarity below this counts an upload as drifted
 
 
+class RoadThresholds(_Frozen):
+    """Road safety checks. Speeds are in the road user's own lengths per second, which needs no
+    camera calibration; the YAML comments say what each value does."""
+
+    detection_score: float
+    min_track_seconds: float
+    moving_camera_shift: float
+    moving_speed: float
+    near_miss_ttc_seconds: float
+    near_miss_closing_speed: float
+    contact_gap: float
+    collision_speed_change: float
+    person_on_road_seconds: float
+    wrong_way_seconds: float
+    wrong_way_min_flow_tracks: int
+    stopped_seconds: float
+    max_riders: int
+    rider_min_height_px: int
+    helmet_score: float
+    review_margin: float
+
+
 class Thresholds(_Frozen):
     degrade: DegradeThresholds
     eval_gate: EvalGateThresholds
@@ -138,6 +160,7 @@ class Thresholds(_Frozen):
     query: QueryThresholds
     serve: ServeThresholds
     monitor: MonitorThresholds
+    road: RoadThresholds
 
 
 class Profile(_Frozen):
