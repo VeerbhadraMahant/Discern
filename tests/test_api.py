@@ -22,7 +22,6 @@ from tests.test_serve_engine import (
     make_engine,
     no_gpu,  # noqa: F401  (autouse fixture)
     profile_json,
-    synthetic_memory,
 )
 
 TRACE_KEYS = {
@@ -108,17 +107,11 @@ def test_info_reports_real_values_and_null_when_unmeasured(tmp_path: Path) -> No
         "ttl_seconds": serve.ttl_seconds,
         "max_pixels": serve.max_pixels,
     }
-    assert out["measured_gpu_seconds"] is None and out["memory_version"] is None
+    assert out["measured_gpu_seconds"] is None
     licenses = {m["name"]: m["license"] for m in out["models"]}
     assert licenses["zero-dce-pp"] == "CC-BY-NC-4.0"
     assert {m["role"] for m in out["models"]} == set(SETTINGS.profile.models)
     json.dumps(out)
-
-
-def test_info_names_the_pinned_memory_version(tmp_path: Path) -> None:
-    engine = make_engine(tmp_path, FakeVLM([]))
-    engine.memory = synthetic_memory("v7")
-    assert DiscernApi(engine).info()["memory_version"] == "v7"
 
 
 # ---- upload -----------------------------------------------------------------------------------

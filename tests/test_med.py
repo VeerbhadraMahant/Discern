@@ -7,8 +7,6 @@ import pytest
 from discern.agent.llm_io import load_prompt
 from discern.agent.med import detect_image
 from discern.agent.nodes.adjudicate import AdjudicatedDetection, adjudicate
-from discern.agent.nodes.detector_select import detector_select
-from discern.agent.schemas import DetectorInfo, SceneProfile
 from discern.config.settings import load_settings
 from discern.models.fakes import FakeDetector, FakeVLM
 from discern.models.roles import Detection, Image
@@ -20,25 +18,6 @@ SNAPSHOTS = Path(__file__).parent / "snapshots"
 SETTINGS = load_settings()
 K = SETTINGS.thresholds.agent.top_k_detectors
 TARGETS = ["car", "person"]
-
-CATALOG = [
-    DetectorInfo(name="fast_det", capabilities="quick, good on large objects", speed_class="fast"),
-    DetectorInfo(name="acc_det", capabilities="accurate, small objects", speed_class="fast"),
-    DetectorInfo(name="dense_det", capabilities="dense scenes", speed_class="slow"),
-]
-PRIORITY = ["acc_det", "fast_det", "dense_det"]
-
-PROFILE = SceneProfile.model_validate(
-    {
-        "scene_label": "normal",
-        "illumination": "normal",
-        "visibility": "clear",
-        "object_scale": "small",
-        "object_density": "dense",
-        "confidence": 0.8,
-    }
-)
-
 
 def det(
     box: tuple[float, float, float, float], score: float, detector: str, label: str = "car"
@@ -53,10 +32,6 @@ def image() -> Image:
     return img
 
 
-def choice_json(*names: str) -> str:
-    return '{"detectors": [' + ", ".join(f'"{n}"' for n in names) + '], "rationale": "r"}'
-
-
 def pick(candidate: int, label: str = "car") -> str:
     return f'{{"candidate": {candidate}, "label": "{label}", "reject": false, "rationale": "r"}}'
 
@@ -66,13 +41,6 @@ REJECT = '{"candidate": null, "label": null, "reject": true, "rationale": "backg
 # ---- prompt snapshots -------------------------------------------------------------------------
 
 PROMPT_VARIABLES: dict[str, dict[str, object]] = {
-    "detector_select": {
-        "targets": "car, person",
-        "profile": '{"scene_label": "normal"}',
-        "catalog": "- fast_det (fast): quick\n- acc_det (fast): accurate",
-        "k": 2,
-        "experience": "",
-    },
     "adjudicate": {
         "targets": "car, person",
         "candidates": "1. detector=a, label=car, score=0.90\n2. detector=b, label=car, score=0.60",
@@ -84,56 +52,6 @@ PROMPT_VARIABLES: dict[str, dict[str, object]] = {
 def test_prompt_matches_golden_snapshot(name: str) -> None:
     rendered = load_prompt(name, 1).render(**PROMPT_VARIABLES[name])
     assert rendered == (SNAPSHOTS / f"{name}.v1.txt").read_text(encoding="utf-8")
-
-
-# ---- detector_select --------------------------------------------------------------------------
-
-
-EVIDENCE = "Similar scenes (3): acc_det F1 0.60 (n=10) vs fast_det F1 0.40 (n=10)"
-
-
-def select(
-    vlm: FakeVLM, trace: TraceCollector | None = None, experience: str = EVIDENCE
-) -> list[str]:
-    return detector_select(
-        vlm,
-        trace or TraceCollector(),
-        TARGETS,
-        PROFILE,
-        CATALOG,
-        PRIORITY,
-        experience=experience,
-        settings=SETTINGS,
-    ).detectors
-
-
-def test_select_without_experience_uses_priority_and_makes_no_vlm_call() -> None:
-    vlm = FakeVLM([])  # any call would raise
-    trace = TraceCollector()
-    assert select(vlm, trace, experience="") == PRIORITY[:K]
-    assert vlm.prompts == []
-    assert [e.node for e in trace.events] == ["detector_select"]
-
-
-def test_select_valid_choice_is_kept() -> None:
-    assert select(FakeVLM([choice_json("dense_det", "fast_det")])) == ["dense_det", "fast_det"]
-
-
-def test_select_drops_unknown_and_duplicates_and_pads() -> None:
-    trace = TraceCollector()
-    names = select(FakeVLM([choice_json("ghost", "dense_det", "dense_det")]), trace)
-    assert names == ["dense_det", "acc_det"][:K]
-    assert any(e.node == "detector_select.guard" for e in trace.events)
-
-
-def test_select_truncates_to_top_k() -> None:
-    assert len(select(FakeVLM([choice_json("fast_det", "acc_det", "dense_det")]))) == K
-
-
-def test_select_invalid_json_falls_back_to_priority() -> None:
-    trace = TraceCollector()
-    assert select(FakeVLM(["nope", "still nope"]), trace) == PRIORITY[:K]
-    assert trace.events[0].fallback_used
 
 
 # ---- adjudicate -------------------------------------------------------------------------------
@@ -229,48 +147,44 @@ def run(
         TraceCollector(),
         image(),
         TARGETS,
-        PROFILE,
         dets,  # type: ignore[arg-type]
-        CATALOG,
         adjudicate=adjudicate_on,
         settings=SETTINGS,
         operating_thresholds=thresholds,
-        priority=PRIORITY,
-        experience=EVIDENCE,
     )
 
 
 def test_two_detectors_agreeing_yield_one_detection() -> None:
     dets = detectors(acc_det=[A], fast_det=[B])
-    assert run(FakeVLM([choice_json("acc_det", "fast_det"), pick(1)]), dets) == [A]
+    assert run(FakeVLM([pick(1)]), dets) == [A]
 
 
 def test_false_positive_rejected_by_adjudication() -> None:
     fp = det((200, 30, 240, 70), 0.5, "fast_det")
     dets = detectors(acc_det=[A], fast_det=[fp])
-    out = run(FakeVLM([choice_json("acc_det", "fast_det"), pick(1), REJECT]), dets)
+    out = run(FakeVLM([pick(1), REJECT]), dets)
     assert out == [A]
 
 
 def test_cheap_fusion_returns_anchors_without_adjudication_calls() -> None:
     dets = detectors(acc_det=[A], fast_det=[B])
-    vlm = FakeVLM([choice_json("acc_det", "fast_det")])
+    vlm = FakeVLM([])
     assert run(vlm, dets, adjudicate_on=False) == [A]
-    assert len(vlm.prompts) == 1
+    assert vlm.prompts == []
 
 
 def test_invalid_json_everywhere_falls_back_deterministically() -> None:
     dets = detectors(acc_det=[A], fast_det=[B])
-    out = run(FakeVLM(["x"] * 4), dets)  # select (2 tries) + adjudicate (2 tries)
+    out = run(FakeVLM(["x"] * 2), dets)  # adjudicate: 2 tries
     assert out == [A]
 
 
 def test_operating_thresholds_are_per_detector() -> None:
     low = det((200, 30, 240, 70), 0.3, "fast_det")
     dets = detectors(acc_det=[A], fast_det=[low])
-    vlm = FakeVLM([choice_json("acc_det", "fast_det")])
+    vlm = FakeVLM([])
     assert run(vlm, dets, adjudicate_on=False, thresholds={"fast_det": 0.5}) == [A]
-    vlm = FakeVLM([choice_json("acc_det", "fast_det")])
+    vlm = FakeVLM([])
     assert run(vlm, dets, adjudicate_on=False) == [A, low]  # default 0.25 keeps 0.3
 
 
@@ -281,17 +195,13 @@ def test_default_operating_threshold_comes_from_config() -> None:
         update={"thresholds": SETTINGS.thresholds.model_copy(update={"agent": agent})}
     )
     out = detect_image(
-        FakeVLM([choice_json("acc_det", "fast_det")]),
+        FakeVLM([]),
         TraceCollector(),
         image(),
         TARGETS,
-        PROFILE,
         detectors(acc_det=[A], fast_det=[low]),  # type: ignore[arg-type]
-        CATALOG,
         adjudicate=False,
         settings=strict,
-        priority=PRIORITY,
-        experience=EVIDENCE,
     )
     assert out == [A]
 
@@ -299,31 +209,27 @@ def test_default_operating_threshold_comes_from_config() -> None:
 def test_top_k_selection_runs_only_chosen_detectors() -> None:
     other = det((200, 30, 240, 70), 0.9, "dense_det")
     dets = detectors(acc_det=[A], fast_det=[B], dense_det=[other])
-    vlm = FakeVLM([choice_json("acc_det", "fast_det", "dense_det")])
+    vlm = FakeVLM([])
     assert run(vlm, dets, adjudicate_on=False) == [A]
 
 
 def test_missing_detector_is_tolerated() -> None:
     dets = detectors(acc_det=[A])  # fast_det and dense_det not loaded
-    assert run(FakeVLM([choice_json("acc_det", "fast_det"), pick(1)]), dets) == [A]
-    assert run(FakeVLM(["x", "x"]), {}) == []
+    assert run(FakeVLM([pick(1)]), dets) == [A]
+    assert run(FakeVLM([]), {}) == []
 
 
 def test_adjudicate_all_false_skips_vlm_for_groups_two_detectors_agree_on() -> None:
     dets = detectors(acc_det=[A], fast_det=[B])  # A and B overlap and share a label
-    vlm = FakeVLM([choice_json("acc_det", "fast_det")])
+    vlm = FakeVLM([])
     out = detect_image(
         vlm,
         TraceCollector(),
         image(),
         TARGETS,
-        PROFILE,
         dets,  # type: ignore[arg-type]
-        CATALOG,
         adjudicate_all=False,
         settings=SETTINGS,
-        priority=PRIORITY,
-        experience=EVIDENCE,
     )
     assert out == [A]
-    assert len(vlm.prompts) == 1  # detector_select only
+    assert vlm.prompts == []

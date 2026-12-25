@@ -24,4 +24,4 @@ class AnnotatedImage(BaseModel):
     height: int
     objects: tuple[GroundTruthBox, ...]
     scene_label: str | None = None  # dataset-implied condition: fog, low_light, rain, normal, ...
-    split: Literal["gate", "harvest"] = "gate"  # gate: fixed eval subset; harvest: SEEH pool
+    split: Literal["gate", "harvest"] = "gate"  # gate: scored; harvest: threshold tuning

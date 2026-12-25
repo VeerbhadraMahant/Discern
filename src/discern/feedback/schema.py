@@ -6,18 +6,14 @@ copied into the store. With it, the media file is copied under a generated name.
 
 import secrets
 import shutil
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from discern.eval.types import AnnotatedImage, GroundTruthBox
 from discern.serve.session import ALLOWED_EXTENSIONS
-from discern.vision.boxes import Box
 
 Verdict = Literal["correct", "wrong", "missing"]
-_IMAGE_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp"})
 
 
 class Feedback(BaseModel):
@@ -46,15 +42,6 @@ class StoredFeedback(BaseModel):
     id: str
     feedback: Feedback
     media_file: str | None = None  # name inside the store's media directory; opt-in only
-
-
-class LabelledSample(BaseModel):
-    """A harvest-ready image plus boxes the user rejected (hard negatives)."""
-
-    model_config = ConfigDict(frozen=True)
-
-    image: AnnotatedImage
-    negatives: tuple[GroundTruthBox, ...] = ()
 
 
 class FeedbackStore:
@@ -89,53 +76,3 @@ class FeedbackStore:
             return []
         with self.path.open(encoding="utf-8") as f:
             return [StoredFeedback.model_validate_json(line) for line in f if line.strip()]
-
-
-def _usable(item: StoredFeedback) -> bool:
-    fb = item.feedback
-    return bool(
-        fb.retain_media
-        and item.media_file is not None
-        and item.media_file.rsplit(".", 1)[-1] in _IMAGE_EXTENSIONS
-        and fb.image_size is not None
-        and fb.box is not None
-        and fb.label
-    )
-
-
-def feedback_to_labelled_samples(
-    items: Sequence[StoredFeedback], store: FeedbackStore
-) -> list[LabelledSample]:
-    """One sample per result set. Only opt-in feedback with retained image media, a known image
-    size and a labelled box contributes; everything else is skipped. The first usable item's
-    media file stands for the result set.
-
-    `correct` boxes and `missing` boxes (the user's own) become ground truth objects; `wrong`
-    boxes become negatives.
-    """
-    groups: dict[tuple[str, str], list[StoredFeedback]] = {}
-    for item in items:
-        if _usable(item):
-            fb = item.feedback
-            groups.setdefault((fb.session_ref, fb.result_set_id), []).append(item)
-    samples: list[LabelledSample] = []
-    for (session_ref, result_set_id), members in sorted(groups.items()):
-        media_file = members[0].media_file or ""
-        objects: list[GroundTruthBox] = []
-        negatives: list[GroundTruthBox] = []
-        width, height = members[0].feedback.image_size or (0, 0)
-        for m in members:
-            if m.feedback.box is None:
-                continue
-            truth = GroundTruthBox(box=Box(*m.feedback.box), label=m.feedback.label)
-            (negatives if m.feedback.verdict == "wrong" else objects).append(truth)
-        image = AnnotatedImage(
-            image_id="-".join(("feedback", *filter(None, (session_ref, result_set_id)))),
-            path=store.media_dir / media_file,
-            width=width,
-            height=height,
-            objects=tuple(objects),
-            split="harvest",
-        )
-        samples.append(LabelledSample(image=image, negatives=tuple(negatives)))
-    return samples

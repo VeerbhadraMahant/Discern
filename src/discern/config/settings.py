@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict
@@ -32,23 +31,6 @@ class AgentThresholds(_Frozen):
     default_operating_threshold: float
     adjudicate_min_context_px: int
     adjudicate_min_view_px: int
-
-
-class SimilarityWeights(_Frozen):
-    illumination: float
-    visibility: float
-    object_scale: float
-    object_density: float
-
-
-class ExperienceThresholds(_Frozen):
-    top_k_profiles: int
-    harvest_samples_per_dataset: int
-    confirm_top_configs: int
-    similarity_weights: SimilarityWeights
-    policy_min_count: int
-    policy_margin: float
-    policy_mode: Literal["node", "joint"]
 
 
 class VideoThresholds(_Frozen):
@@ -116,15 +98,9 @@ class ServeThresholds(_Frozen):
     ttl_seconds: float  # session directory lifetime after last use
     max_upload_mb: float
     max_pixels: int  # largest accepted image, width x height
-    memory_dir: str  # experience memory files and the pointer that pins the live version
-    memory_pointer: str  # pointer file name inside memory_dir
     max_queries_per_session: int
     cleanup_interval_seconds: float  # how often expired sessions are swept
     gpu_seconds: GpuSeconds
-
-
-class MonitorThresholds(_Frozen):
-    drift_similarity: float  # best profile similarity below this counts an upload as drifted
 
 
 class RoadThresholds(_Frozen):
@@ -154,12 +130,10 @@ class Thresholds(_Frozen):
     eval_gate: EvalGateThresholds
     grouping: GroupingThresholds
     agent: AgentThresholds
-    experience: ExperienceThresholds
     video: VideoThresholds
     index: IndexThresholds
     query: QueryThresholds
     serve: ServeThresholds
-    monitor: MonitorThresholds
     road: RoadThresholds
 
 
