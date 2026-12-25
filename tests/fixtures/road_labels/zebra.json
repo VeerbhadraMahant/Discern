@@ -1,0 +1,21 @@
+{
+  "name": "zebra", "clip": "zebra", "t0": 0.0, "t1": 26.85, "width": 960, "height": 544,
+  "camera": "moving", "lighting": "daylight, sun and tree shadow", "weather": "clear",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 0.3, "t_end": 1.3, "users": ["person", "person"], "strength": "arguable", "notes": "Two pedestrians on the crossing at the right edge, in view for about a second."},
+    {"kind": "near_miss", "t_start": 5.8, "t_end": 7.5, "users": ["camera vehicle", "car"], "strength": "arguable", "notes": "The camera car closes on a white SUV that has stopped for the crossing and swerves past its right side."},
+    {"kind": "person_on_road", "t_start": 6.25, "t_end": 8.0, "users": ["person"], "strength": "clear", "notes": "Pedestrian with an umbrella on the zebra crossing."},
+    {"kind": "near_miss", "t_start": 6.4, "t_end": 7.6, "users": ["camera vehicle", "person"], "strength": "clear", "notes": "The same pedestrian straight ahead of the camera car and growing fast, which section 4 counts as a near miss on a moving camera."},
+    {"kind": "possible_collision", "t_start": 7.4, "t_end": 8.0, "users": ["camera vehicle", "person"], "strength": "clear", "notes": "The camera car strikes the pedestrian at about 7.6 s; they are carried out of view to the right by 8.0 s."},
+    {"kind": "possible_collision", "t_start": 7.0, "t_end": 9.6, "users": ["camera vehicle", "car"], "strength": "arguable", "notes": "Probable scrape along the side of the white SUV: its front door looks creased afterwards and both cars stop, but the contact is hidden below the bonnet line."},
+    {"kind": "person_on_road", "t_start": 23.3, "t_end": 26.85, "users": ["person"], "strength": "clear", "notes": "A passenger gets out of the SUV and stands on the carriageway."}
+  ],
+  "no_event": [[1.5, 5.7], [10.0, 22.5]],
+  "riders": [
+    {"t": 0.0, "box": [720, 226, 801, 384], "people": 1, "helmets": ["yes"], "notes": "Dark patterned shell with an ornament on top; the neck is visible below it. Fairly sure."},
+    {"t": 20.0, "box": [388, 239, 422, 296], "people": 1, "helmets": ["unknown"], "notes": "Dark headgear, too small to tell."}
+  ],
+  "notes": "Dashcam. The camera car stands still from about 9.5 s. People inside the SUV are visible through its windows from 9 s and are not pedestrians."
+}

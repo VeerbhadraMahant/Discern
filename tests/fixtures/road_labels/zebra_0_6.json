@@ -1,0 +1,25 @@
+{
+  "name": "zebra_0_6", "clip": "zebra", "t0": 0.0, "t1": 6.0, "width": 960, "height": 544,
+  "camera": "moving", "lighting": "daylight, sun and tree shadow", "weather": "clear",
+  "counts": {
+    "person": {"count": 3, "min": 2, "max": 5},
+    "bicycle": {"count": 0, "min": 0, "max": 0},
+    "motorcycle": {"count": 1, "min": 1, "max": 3},
+    "car": {"count": 12, "min": 4, "max": 18},
+    "auto_rickshaw": {"count": 0, "min": 0, "max": 0},
+    "bus": {"count": 0, "min": 0, "max": 1},
+    "truck": {"count": 0, "min": 0, "max": 1},
+    "animal": {"count": 0, "min": 0, "max": 0}
+  },
+  "counts_notes": "25 px at 1280 is 19 px here. Cars: 4 in traffic (grey saloon ahead, white saloon oncoming, white SUV ahead, white and yellow taxi across the roundabout), which is the min; 8 clearly visible parked ones on the right (white van, white SUV near the first hedge, a row of 5 behind the hedge, a white saloon at the side road). max adds up to 6 parked vehicles half hidden by hedges, most of them in front of the building on the left, one of which may be a small bus. Persons: 2 on the crossing at 0.3 to 1.3 s and 1 standing under the trees at (908, 270) at 0 s; tiny figures at the building only in max. Motorcycles: 1 scooter on the right; max adds a dark cargo tricycle at (166, 268) and a far rider about 17 px tall, both in shadow at 0 s; the tricycle could also be called a truck.",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 0.3, "t_end": 1.3, "users": ["person", "person"], "strength": "arguable", "notes": "Two pedestrians on the crossing at the right edge, in view for about a second."},
+    {"kind": "near_miss", "t_start": 5.8, "t_end": 6.0, "users": ["camera vehicle", "car"], "strength": "arguable", "notes": "Start of the approach to the stopped white SUV."}
+  ],
+  "no_event": [[1.5, 5.7]],
+  "riders": [
+    {"t": 0.0, "box": [720, 226, 801, 384], "people": 1, "helmets": ["yes"], "notes": "Dark patterned shell with an ornament on top; the neck is visible below it. Fairly sure."}
+  ],
+  "notes": ""
+}
