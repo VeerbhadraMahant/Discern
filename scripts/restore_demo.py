@@ -29,7 +29,6 @@ RESTORERS = [
     ("classical-denoise", "night"),
     ("swinir-denoise", "night"),
     ("zero-dce-pp", "night"),
-    ("llflow-lowlight", "night"),
     ("mprnet-derain", "rain"),
 ]
 SR = "real-esrgan-x4plus"

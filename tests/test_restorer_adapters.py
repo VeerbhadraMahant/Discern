@@ -49,7 +49,6 @@ def test_classical_lowlight_brightens_a_dark_image() -> None:
     [
         ("swinir-denoise", NIGHT),
         ("zero-dce-pp", NIGHT),
-        ("llflow-lowlight", NIGHT),
         ("mprnet-derain", FOG),
     ],
 )
