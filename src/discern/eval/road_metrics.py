@@ -10,7 +10,6 @@ from typing import Any, Literal, get_args
 import numpy as np
 from pydantic import BaseModel
 
-from discern.eval.video_metrics import count_accuracy, count_mae
 from discern.road.schemas import CameraKind, EventKind, RoadClass
 from discern.vision.boxes import Box, iou, scale
 
@@ -102,8 +101,8 @@ def count_scores(pairs: Pairs) -> dict[str, dict[str, float | None]]:
         predicted, expected = [p for p, _ in exact], [c for _, c in exact]
         scores[cls] = {
             "windows": len(rows),
-            "exact": count_accuracy(predicted, expected) if exact else None,
-            "mae": count_mae(predicted, expected) if exact else None,
+            "exact": float(np.mean(np.equal(predicted, expected))) if exact else None,
+            "mae": float(np.mean(np.abs(np.subtract(predicted, expected)))) if exact else None,
             "in_range": sum(c.min <= p <= c.max for p, c in rows) / len(rows),
         }
     return scores
