@@ -10,6 +10,8 @@ export interface SampleInfo {
   license: string;
   kind: MediaKind;
   duration: number;
+  width: number;
+  height: number;
   flagged: number;
   poster: string | null;
 }

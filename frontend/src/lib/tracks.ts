@@ -36,3 +36,17 @@ export function containRect(boxW: number, boxH: number, mediaW: number, mediaH: 
   const h = mediaH * scale;
   return { x: (boxW - w) / 2, y: (boxH - h) / 2, w, h };
 }
+
+/** The moment when most of these tracks are visible together, to show them all at once. */
+export function bestMoment(tracks: Track[]): number {
+  let best = 0;
+  let most = 0;
+  for (const { t_start: t } of tracks) {
+    const visible = tracks.filter((o) => o.t_start <= t && t <= o.t_end).length;
+    if (visible > most) {
+      most = visible;
+      best = t;
+    }
+  }
+  return best;
+}

@@ -23,6 +23,8 @@ function readSamples(folder: string): SampleInfo[] {
         license: r.source.license,
         kind: r.kind,
         duration: r.duration,
+        width: r.width,
+        height: r.height,
         flagged: r.events.length,
         poster: r.poster_url ? dir + r.poster_url : null,
       };

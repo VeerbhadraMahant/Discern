@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <title>Discern</title>
-  <rect width="32" height="32" fill="#e2dedb"/>
-  <path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" fill="none" stroke="#1d1d1b" stroke-width="3.5" stroke-linecap="square"/>
-  <circle cx="16" cy="16" r="4.8" fill="#c03f13"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="6" fill="#0a4a96"/>
+  <rect x="2.5" y="2.5" width="27" height="27" rx="4" fill="none" stroke="#fff" stroke-width="1.5"/>
+  <path d="M12.5 7 8 25M19.5 7 24 25" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M16 7v3.5M16 13.5v4M16 20.5v4.5" stroke="#fff" stroke-width="2.5"/>
 </svg>
