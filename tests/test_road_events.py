@@ -209,3 +209,117 @@ def test_dashcam_person_in_the_path_is_flagged_and_on_the_side_is_not() -> None:
     beside = track(2, "person", line(1050, 520), t1=3, size=(50, 150))
     [event] = on_road(run([ahead, beside], camera=MOVING)[0])
     assert event.track_ids == [1]
+
+
+# wrong way
+
+
+def wrong_way(events: list[SafetyEvent]) -> list[SafetyEvent]:
+    return [e for e in events if e.kind == "wrong_way"]
+
+
+def test_vehicle_against_the_flow_is_flagged() -> None:
+    against = track(1, "motorcycle", line(1200, 420, -150, t0=14), t0=14, t1=21)
+    events, checks = run([*traffic(n=9), against])
+    [event] = wrong_way(events)
+    assert event.track_ids == [1] and event.certainty == "likely"
+    assert event.measurements["seconds"] > 5 and event.measurements["others"] >= 4
+    assert "motorcycle 1" in event.reason.lower()
+    assert checks["wrong_way"].ran
+
+
+def test_opposite_lanes_are_not_wrong_way() -> None:
+    assert wrong_way(run([*traffic(390), *traffic(450, vx=-300, first_id=40)])[0]) == []
+
+
+def test_mixed_flow_decides_nothing() -> None:
+    both = [*traffic(420, n=5), *traffic(425, vx=-300, n=5, first_id=40)]
+    events, checks = run(both)
+    assert wrong_way(events) == []
+    assert not checks["wrong_way"].ran and checks["wrong_way"].reason
+
+
+def test_wrong_way_needs_enough_other_vehicles() -> None:
+    against = track(1, "car", line(1200, 420, -150, t0=5), t0=5, t1=11)
+    events, checks = run([*traffic(n=3), against])
+    assert wrong_way(events) == []
+    assert not checks["wrong_way"].ran
+
+
+def test_brief_move_against_the_flow_is_ignored() -> None:
+    backing = track(1, "car", line(700, 420, -120, t0=14), t0=14, t1=14.7)
+    assert wrong_way(run([*traffic(), backing])[0]) == []
+
+
+def test_moving_camera_skips_the_fixed_camera_checks() -> None:
+    _, checks = run(traffic(), camera=MOVING)
+    for kind in ("wrong_way", "stopped_vehicle"):
+        assert not checks[kind].ran and "fixed camera" in checks[kind].reason
+
+
+# stopped vehicle
+
+
+def stopped(events: list[SafetyEvent]) -> list[SafetyEvent]:
+    return [e for e in events if e.kind == "stopped_vehicle"]
+
+
+def pulls_up(x: float, y: float, at: float, stay: float, v: float = 200) -> Place:
+    """Drives in from the left, stands at `x` from `at` for `stay` seconds, then drives on."""
+    return lambda t: (x + v * (min(t - at, 0) + max(t - at - stay, 0)), y)
+
+
+def test_vehicle_standing_in_a_moving_lane_is_flagged() -> None:
+    broken = track(1, "car", pulls_up(640, 420, 14, 14), t0=12, t1=30)
+    events, checks = run([*traffic(), broken])
+    [event] = stopped(events)
+    assert event.track_ids == [1] and event.certainty == "likely"
+    assert 13 < event.measurements["seconds"] < 15
+    assert checks["stopped_vehicle"].ran
+    brief = track(1, "car", pulls_up(640, 420, 14, 5), t0=12, t1=22)
+    assert stopped(run([*traffic(), brief])[0]) == []
+
+
+def test_queue_is_not_a_stopped_vehicle() -> None:
+    queue = [
+        track(i, "car", pulls_up(800 - 140 * i, 420, 13 + i, 14), t0=11 + i, t1=31)
+        for i in range(1, 4)
+    ]
+    assert stopped(run([*traffic(), *queue])[0]) == []
+
+
+def test_place_where_others_also_waited_is_not_flagged() -> None:
+    first = track(1, "car", pulls_up(640, 420, 14, 10), t0=12, t1=27)
+    second = track(2, "car", pulls_up(640, 420, 32, 10), t0=30, t1=45)
+    assert stopped(run([*traffic(), first, second])[0]) == []
+
+
+def test_parked_car_outside_the_flow_is_not_flagged() -> None:
+    parked = track(1, "car", line(640, 350), t1=20)
+    events, checks = run([*traffic(), parked])
+    assert stopped(events) == [] and checks["stopped_vehicle"].ran
+
+
+def test_short_clip_skips_the_stopped_check() -> None:
+    _, checks = run(traffic(n=1), duration=5.0)
+    assert not checks["stopped_vehicle"].ran and "8 s" in checks["stopped_vehicle"].reason
+
+
+def test_swaying_camera_does_not_move_a_stationary_vehicle() -> None:
+    def sway(t: float) -> float:
+        return 60 * np.sin(t)
+
+    def seen(tr: Track) -> Track:
+        moved = {i: Box(b.x1 + sway(tr.timestamps[i]), b.y1, b.x2 + sway(tr.timestamps[i]), b.y2)
+                 for i, b in tr.frames.items()}
+        return tr.model_copy(update={"frames": moved})
+
+    camera = CameraMotion(
+        kind="fixed",
+        to_reference={3 * i: (1, 0, -sway(i / FPS), 0, 1, 0) for i in range(400)},
+    )
+    parked = seen(track(2, "car", line(640, 350), t1=20))
+    alone, checks = run([parked, seen(track(3, "car", line(300, 600), t1=20))], camera=camera)
+    assert alone == [] and not checks["person_on_road"].ran  # nothing moved, so no road was learned
+    broken = seen(track(1, "car", pulls_up(640, 420, 14, 14), t0=12, t1=30))
+    assert len(stopped(run([*map(seen, traffic()), broken, parked], camera=camera)[0])) == 1

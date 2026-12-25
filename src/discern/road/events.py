@@ -7,6 +7,7 @@ import numpy as np
 
 from discern.config.settings import RoadThresholds
 from discern.road.kinematics import (
+    FLOW_AGREEMENT,
     ROAD_MIN_VEHICLES,
     Bools,
     Floats,
@@ -16,7 +17,14 @@ from discern.road.kinematics import (
     by_frame,
     runs,
 )
-from discern.road.schemas import CameraMotion, Certainty, Check, Rider, SafetyEvent
+from discern.road.schemas import (
+    MOTOR_VEHICLES,
+    CameraMotion,
+    Certainty,
+    Check,
+    Rider,
+    SafetyEvent,
+)
 from discern.video.types import Track
 
 LIKELY_SAMPLES = 5  # half a second of evidence at 10 fps: less is too thin to be more than "review"
@@ -24,6 +32,14 @@ SAME_SITUATION = 2.0  # seconds: a repeat of the same thing within this time is 
 TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
 MOSTLY = 0.7  # share of samples that must agree before a stretch of time counts
+
+AGAINST = -0.7  # cosine: more than about 135 degrees away from the flow
+MIN_CELLS = 3  # cells crossed against the flow: one or two can be a lane edge
+STILL = 0.4  # own lengths of drift allowed while standing: jitter and passing occluders
+WAIT_SECONDS = 2.0  # a stop this long by another vehicle nearby means a queue or a waiting place
+QUEUE_REACH = 3.0  # mean lengths between the feet of neighbours in a queue
+NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
+NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
 
 # The road ahead of a camera vehicle: a forward-facing camera has the horizon near mid-height, and
 # a path 2.4 m wide seen from 1.3 m up spreads 0.9 px to each side per px below the horizon.
@@ -66,8 +82,8 @@ def run_checks(
         _no_helmet(ridden, thresholds),
         _overloaded(ridden, thresholds),
         _person_on_road(walkers, road, frame_size, thresholds),
-        ([], Check(kind="wrong_way", ran=True)),
-        ([], Check(kind="stopped_vehicle", ran=True)),
+        _wrong_way(paths, road, thresholds),
+        _stopped(paths, road, duration, thresholds),
     ]
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
@@ -176,8 +192,7 @@ def _person_on_road(
     if road is not None:
         surface = road.vehicles >= ROAD_MIN_VEHICLES
         if not surface.any():
-            why = "Too few moving vehicles were seen to learn where the road is."
-            return [], Check(kind="person_on_road", ran=False, reason=why)
+            return [], Check(kind="person_on_road", ran=False, reason=NO_ROAD)
         padded = np.pad(surface, 1, mode="edge")
         around = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))
         well_inside = np.asarray(around.all(axis=(2, 3)))
@@ -228,3 +243,111 @@ def _stay_event(stays: Sequence[tuple[float, float, int, bool]]) -> SafetyEvent:
         measurements={"seconds": seconds, "people": len(ids), "most_at_once": most},
         reason=reason,
     )
+
+
+def _wrong_way(paths: Sequence[Path], road: RoadMap | None, t: RoadThresholds) -> Found:
+    if road is None:
+        return [], Check(kind="wrong_way", ran=False, reason=NEEDS_FIXED)
+    events = []
+    learned = False
+    for p in paths:
+        if p.label not in MOTOR_VEHICLES:
+            continue
+        count, flow = road.others(p.id)
+        strength = np.hypot(flow[..., 0], flow[..., 1])
+        decided = (count >= t.wrong_way_min_flow_tracks) & (strength >= FLOW_AGREEMENT * count)
+        learned = learned or bool(decided.any())
+        at = road.cells(p.foot)
+        speed = np.hypot(p.vel[:, 0], p.vel[:, 1])
+        cosine = (p.vel * flow[at]).sum(axis=1) / np.maximum(speed * strength[at], 1e-9)
+        against = decided[at] & (p.speed >= t.moving_speed) & (cosine <= AGAINST)
+        for a, b in runs(against, p.t, max_gap=0.5):
+            seconds = float(p.t[b] - p.t[a])
+            crossed = len(set(zip(at[0][a : b + 1], at[1][a : b + 1], strict=True)))
+            steady = against[a : b + 1].mean() >= MOSTLY
+            if seconds < t.wrong_way_seconds or crossed < MIN_CELLS or not steady:
+                continue
+            others = int(np.median(count[at][a : b + 1]))
+            margin = 1 + t.review_margin
+            clear = seconds >= t.wrong_way_seconds * margin
+            clear &= others >= t.wrong_way_min_flow_tracks * margin
+            events.append(
+                SafetyEvent(
+                    id=0,
+                    kind="wrong_way",
+                    certainty=_certainty(clear, b - a + 1),
+                    t_start=p.t[a],
+                    t_end=p.t[b],
+                    t_peak=(p.t[a] + p.t[b]) / 2,
+                    track_ids=[p.id],
+                    measurements={"seconds": round(seconds, 1), "others": others},
+                    reason=f"{_sentence(_name(p.id, p.label))} moved against the direction of "
+                    f"{others} other vehicles for {seconds:.1f} s.",
+                )
+            )
+    why = "" if learned else "Too few vehicles passed to learn the direction of traffic."
+    return events, Check(kind="wrong_way", ran=learned, reason=why)
+
+
+def _stops(p: Path) -> list[tuple[int, int]]:
+    """(first, last) samples of each time the vehicle stood still for `WAIT_SECONDS`."""
+    out = []
+    i = 0
+    while i < len(p.t):
+        near = np.hypot(*(p.foot[i:] - p.foot[i]).T) <= STILL * p.size[i]
+        last = i + runs(near, p.t[i:], max_gap=WAIT_SECONDS)[0][1]
+        if p.t[last] - p.t[i] >= WAIT_SECONDS:
+            out.append((i, last))
+        i = last + 1
+    return out
+
+
+def _stopped(
+    paths: Sequence[Path], road: RoadMap | None, duration: float, t: RoadThresholds
+) -> Found:
+    if road is None:
+        return [], Check(kind="stopped_vehicle", ran=False, reason=NEEDS_FIXED)
+    if duration < t.stopped_seconds:
+        why = f"The clip is shorter than the {t.stopped_seconds:g} s a vehicle has to stand still."
+        return [], Check(kind="stopped_vehicle", ran=False, reason=why)
+    if not (road.vehicles >= ROAD_MIN_VEHICLES).any():
+        return [], Check(kind="stopped_vehicle", ran=False, reason=NO_ROAD)
+    stops = []
+    for p in paths:
+        if p.label not in MOTOR_VEHICLES:
+            continue
+        count, _ = road.others(p.id)
+        for a, b in _stops(p):
+            passed = count[road.footprint(np.median(p.box[a : b + 1], axis=0))]
+            if (passed >= ROAD_MIN_VEHICLES).mean() >= 0.5:
+                foot = np.median(p.foot[a : b + 1], axis=0)
+                others = int(np.median(passed))
+                stops.append((p, float(p.t[a]), float(p.t[b]), foot, p.size[a], others, b - a))
+    events = []
+    for p, start, end, foot, size, others, samples in stops:
+        seconds = end - start
+        if seconds < t.stopped_seconds:
+            continue
+        waiting = False
+        for q, q_start, q_end, q_foot, q_size, *_ in stops:
+            lengths = np.hypot(*(foot - q_foot)) / ((size + q_size) / 2)
+            together = min(end, q_end) - max(start, q_start) >= seconds / 2
+            waiting |= q.id != p.id and bool(lengths <= (QUEUE_REACH if together else 1.0))
+        if waiting:
+            continue
+        clear = seconds >= t.stopped_seconds * (1 + t.review_margin)
+        events.append(
+            SafetyEvent(
+                id=0,
+                kind="stopped_vehicle",
+                certainty=_certainty(clear and others >= 2 * ROAD_MIN_VEHICLES, samples),
+                t_start=start,
+                t_end=end,
+                t_peak=start,
+                track_ids=[p.id],
+                measurements={"seconds": round(seconds, 1), "others": others},
+                reason=f"{_sentence(_name(p.id, p.label))} stood still for {seconds:.1f} s where "
+                f"{others} other vehicles drove through.",
+            )
+        )
+    return events, Check(kind="stopped_vehicle", ran=True)
