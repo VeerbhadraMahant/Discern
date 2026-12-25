@@ -19,10 +19,10 @@ export function xToTime({ duration, width, pad }: TimeScale, x: number): number 
 
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
-/** Smallest round step in seconds that keeps marks at least `minPx` apart. */
-export function niceStep(scale: TimeScale, minPx: number): number {
+/** Smallest round step in seconds, a multiple of `unit`, that keeps marks at least `minPx` apart. */
+export function niceStep(scale: TimeScale, minPx: number, unit = 1): number {
   const pxPerSecond = (scale.width - 2 * scale.pad) / Math.max(scale.duration, 1e-6);
-  return STEPS.find((s) => s * pxPerSecond >= minPx) ?? STEPS[STEPS.length - 1]!;
+  return STEPS.find((s) => s % unit === 0 && s * pxPerSecond >= minPx) ?? STEPS[STEPS.length - 1]!;
 }
 
 /** Keyboard step of the scrubber. Returns the new time, or null when the key is not ours. */

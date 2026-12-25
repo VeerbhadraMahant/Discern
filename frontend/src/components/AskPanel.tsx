@@ -50,7 +50,7 @@ function Answer({
           {cited.length > 1 && (
             <li>
               <button type="button" className="btn btn-small btn-main" onClick={() => onTracks(cited)}>
-                Show all {cited.length} in the picture
+                Show all {cited.length}
               </button>
             </li>
           )}

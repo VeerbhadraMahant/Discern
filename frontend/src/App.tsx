@@ -94,14 +94,15 @@ export function App() {
   const route = useRoute();
   const { job } = useLive();
   const [notice, setNotice] = useState<string | null>(null);
-  const first = useRef(true);
+  const shown = useRef<string | null>(null);
   const key = route.page === "sample" ? `sample/${route.name}` : route.page === "report" ? `report/${job.status}` : "home";
 
   // A new page starts at its top, and a screen reader hears about it.
   useEffect(() => {
     document.title = TITLES[route.page];
-    if (first.current) first.current = false;
-    else if (/^#\/|^$/.test(location.hash)) {
+    const changed = shown.current !== null && shown.current !== key;
+    shown.current = key;
+    if (changed && /^#\/|^$/.test(location.hash)) {
       window.scrollTo({ top: 0, behavior: "instant" });
       document.getElementById("main")?.setAttribute("tabindex", "-1");
       document.getElementById("main")?.focus({ preventScroll: true });

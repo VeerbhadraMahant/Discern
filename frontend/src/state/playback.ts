@@ -72,7 +72,8 @@ export class Playback {
 
   private shown(t: number) {
     this.frame = t;
-    if (this.wanted === null) this.time = t;
+    // A paused seek lands on the frame just before the wanted time; keep showing the wanted one.
+    if (this.wanted === null && (this.playing || Math.abs(t - this.time) > 0.1)) this.time = t;
     if (this.stopAt !== null && t >= this.stopAt) {
       this.stopAt = null;
       this.video?.pause();

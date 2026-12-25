@@ -71,11 +71,15 @@ export function Counts({ report, active, onSelect }: { report: Report; active: s
 
 const words = (s: string) => s.replaceAll("_", " ");
 
+const SCENES: Record<string, string> = { normal: "Clear conditions", fog: "Fog or haze", rain: "Rain", underwater: "Underwater", low_light: "Low light", noise: "A noisy picture" };
+const CLEANERS: Record<string, string> = { dehaze: "haze removal", derain: "rain removal", denoise: "noise removal", lowlight: "low-light correction" };
+const cleaner = (name: string) => CLEANERS[name.replace("restorer_", "")] ?? words(name);
+
 function cleaning(shot: Shot): string {
   if (!shot.restorer || shot.restorer === "none") return "The picture was clear enough, so it was analysed as it is.";
   return shot.used_restored
-    ? `Cleaned with ${words(shot.restorer)}, and the cleaned picture was used for detection.`
-    : `Cleaning with ${words(shot.restorer)} was tried, but the original picture was better for detection and was used.`;
+    ? `Cleaned with ${cleaner(shot.restorer)}, and the cleaned picture was used for detection.`
+    : `Cleaning with ${cleaner(shot.restorer)} was tried, but the original picture was better for detection and was used.`;
 }
 
 export function Conditions({ shots, isVideo }: { shots: Shot[]; isVideo: boolean }) {
@@ -89,7 +93,7 @@ export function Conditions({ shots, isVideo }: { shots: Shot[]; isVideo: boolean
                 {formatTime(shot.t_start)} to {formatTime(shot.t_end)}
               </span>
             )}
-            <strong className="font-semibold">Scene:</strong> {[`${words(shot.scene_label)} conditions`, `${words(shot.illumination)} light`, `${words(shot.visibility)} visibility`].join(", ")}. {cleaning(shot)}
+            <strong className="font-semibold">{SCENES[shot.scene_label] ?? words(shot.scene_label)}.</strong> The light is {words(shot.illumination)} and visibility is {words(shot.visibility)}. {cleaning(shot)}
           </p>
           {shot.before_url && shot.after_url && (
             <div className="max-w-xl">

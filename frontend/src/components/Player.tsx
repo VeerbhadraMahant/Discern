@@ -27,7 +27,7 @@ export function Player({
   selectedId,
   onSelect,
   autoPlay = false,
-  maxHeight = "62vh",
+  maxHeight = "max(18rem, calc(100dvh - 25rem))",
 }: {
   report: Report;
   playback: Playback;

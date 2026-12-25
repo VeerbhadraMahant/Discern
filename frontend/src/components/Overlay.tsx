@@ -64,6 +64,10 @@ export function Overlay({
       const s = r.w / width;
       ctx.setTransform(dpr, 0, 0, dpr, r.x * dpr, r.y * dpr);
       ctx.clearRect(-r.x, -r.y, cw, ch);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, r.w, r.h);
+      ctx.clip();
       const t = playback.frame;
 
       // Nothing selected: point at whatever is flagged at this moment.
@@ -93,8 +97,8 @@ export function Overlay({
         ctx.lineWidth = 1.25;
         ctx.strokeStyle = color.sheet;
         ctx.strokeRect(x, y, w, h);
-        // Small boxes carry the number only, so labels do not hide the traffic.
-        if (w >= 18) plate(w >= 64 ? roadUserName(track) : String(track.id), x, y, 11, color.ink, color.sheet, r.w);
+        // Small boxes carry the number only, and none has a label while others are pointed at.
+        if (!quiet && w >= 18) plate(w >= 64 ? roadUserName(track) : String(track.id), x, y, 11, color.ink, color.sheet, r.w);
         ctx.globalAlpha = 1;
       }
       for (const [track, x, y, w, h, tone] of loud) {
@@ -106,6 +110,7 @@ export function Overlay({
         ctx.strokeRect(x, y, w, h);
         plate(roadUserName(track), x - 3, y - 3, 14, color[tone], tone === "review" ? color.ink : color.sheet, r.w);
       }
+      ctx.restore();
     };
 
     draw();

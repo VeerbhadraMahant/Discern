@@ -4,7 +4,7 @@ export const REPO = "https://github.com/VeerbhadraMahant/Discern";
 
 export function Header() {
   return (
-    <header className="page flex min-h-16 flex-wrap items-center justify-between gap-x-6 py-2">
+    <header className="page flex min-h-14 flex-wrap items-center justify-between gap-x-6 py-1.5">
       <a href="#/" className="panel sign px-4 py-2 text-xl no-underline before:inset-[3px]! before:rounded-[4px]! before:border-[1.5px]! rounded-plate! [--focus:var(--color-blue)]" aria-label="Discern, home">
         Discern
       </a>

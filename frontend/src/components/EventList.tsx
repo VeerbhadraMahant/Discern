@@ -82,7 +82,7 @@ export function EventList({
                       </>
                     )}
                   </span>
-                  <span className={`mt-1 block text-[15px] leading-snug ${open ? "" : "line-clamp-3"}`}>{e.reason}</span>
+                  <span className={`mt-1 text-[15px] leading-snug ${open ? "block" : "line-clamp-3"}`}>{e.reason}</span>
                 </span>
                 {e.thumb_url && !open && <img src={e.thumb_url} alt="" loading="lazy" className="h-14 w-20 bg-road object-cover" />}
               </button>

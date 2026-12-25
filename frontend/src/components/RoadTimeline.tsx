@@ -62,7 +62,7 @@ export function RoadTimeline({
   const rows = Math.max(1, ...plates.map((p) => p.row + 1));
   const signs = events.length ? PLATE + 12 + (rows - 1) * ROW : 14;
   const dash = niceStep(scale, 12);
-  const labels = [dash, dash * 2, dash * 5, dash * 10, dash * 15, dash * 30].find((s) => niceStep(scale, 58) <= s) ?? dash * 60;
+  const labels = niceStep(scale, 58, dash);
   const marks = (step: number) => (width ? Array.from({ length: Math.floor(duration / step + 1e-6) + 1 }, (_, i) => i * step) : []);
 
   useEffect(() => {
@@ -112,11 +112,12 @@ export function RoadTimeline({
   };
 
   return (
+    <>
     <div ref={box} className="relative w-full select-none" style={{ height: signs + LANE + 24 }}>
       <div className="absolute inset-x-0 top-0 bg-verge" style={{ height: signs }} />
       <svg className="absolute left-0" style={{ top: signs }} width={width} height={LANE + 24} aria-hidden="true">
         <rect width={width} height={LANE} fill="var(--color-road)" />
-        {events.map((e) => (
+        {[...events.filter((e) => e.certainty === "review"), ...events.filter((e) => e.certainty === "likely")].map((e) => (
           <rect
             key={e.id}
             x={timeToX(scale, e.t_start)}
@@ -161,8 +162,16 @@ export function RoadTimeline({
         onPointerMove={scrub}
       />
       <p id="scrub-help" className="sr-only">
-        Arrow keys move a tenth of a second, with Shift a second, Page Up and Page Down five seconds. Space plays or pauses. One lane dash is {plural(dash, "second")}.
+        Arrow keys move a tenth of a second, with Shift a second, Page Up and Page Down five seconds. Space plays or pauses.
       </p>
+
+      <div ref={head} className="pointer-events-none absolute top-0 left-0 w-0" style={{ height: signs + LANE }}>
+        <span className="absolute -left-px w-0.5 bg-blue" style={{ height: signs }} />
+        <span className="absolute -left-px w-0.5 bg-sheet" style={{ top: signs, height: LANE }} />
+        <span className="absolute -left-[17px]" style={{ top: signs + LANE / 2 - 9 }}>
+          <RoadCar />
+        </span>
+      </div>
 
       {plates.length > 0 && (
         <div role="group" aria-label="Flagged moments on the road, arrow keys move between signs" onKeyDown={onPlateKey}>
@@ -193,14 +202,8 @@ export function RoadTimeline({
           })}
         </div>
       )}
-
-      <div ref={head} className="pointer-events-none absolute top-0 left-0 z-3 w-0" style={{ height: signs + LANE }}>
-        <span className="absolute -left-px w-0.5 bg-blue" style={{ height: signs }} />
-        <span className="absolute -left-px w-0.5 bg-sheet" style={{ top: signs, height: LANE }} />
-        <span className="absolute -left-[17px]" style={{ top: signs + LANE / 2 - 9 }}>
-          <RoadCar />
-        </span>
-      </div>
     </div>
+    <p className="text-right text-sm text-muted">One lane dash is {plural(dash, "second")}</p>
+    </>
   );
 }

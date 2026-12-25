@@ -141,11 +141,11 @@ export function ReportView({ report, name, live, sample }: { report: Report; nam
   };
 
   return (
-    <main id="main" className="page flex flex-col gap-10 pt-4 pb-16">
-      <div className="flex flex-col gap-5">
-        <div className="panel px-6 py-5 sm:px-8">
+    <main id="main" className="page flex flex-col gap-10 pt-1 pb-16">
+      <div className="flex flex-col gap-4">
+        <div className="panel px-6 py-4 sm:px-8">
           <h1 className="text-[clamp(1.75rem,3.4vw,2.75rem)]">{title}</h1>
-          {caveat && <p className="mt-1 max-w-[80ch]">{caveat}</p>}
+          {caveat && <p className="mt-1 max-w-[110ch] text-pretty">{caveat}</p>}
           <p className="mt-1 text-[15px]">
             {sample && <strong className="font-semibold">Recorded sample, a real analysis. </strong>}
             {name}
@@ -154,8 +154,10 @@ export function ReportView({ report, name, live, sample }: { report: Report; nam
         </div>
 
         <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-          <div ref={player} className="min-w-0">
-            <Player report={report} playback={playback} tracks={tracks} highlight={highlight} selectedId={selectedId} onSelect={selectEvent} />
+          <div className="min-w-0">
+            <div ref={player}>
+              <Player report={report} playback={playback} tracks={tracks} highlight={highlight} selectedId={selectedId} onSelect={selectEvent} />
+            </div>
             {sample && (
               <p className="mt-2 text-sm">
                 <Attribution source={sample.source} />
@@ -182,7 +184,7 @@ export function ReportView({ report, name, live, sample }: { report: Report; nam
                   </button>
                 ))}
               </div>
-              <div id="side-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} data-scroll className="min-h-0 grow lg:overflow-y-auto">
+              <div id="side-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} data-scroll className="min-h-0 grow lg:overflow-y-auto lg:[scrollbar-width:thin]">
                 {tab === "events" ? (
                   <EventList
                     events={report.events}
