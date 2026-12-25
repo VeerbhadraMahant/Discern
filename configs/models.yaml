@@ -123,3 +123,13 @@ classical-denoise:
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalDenoiseAdapter
   vram_gb: 0.0
+helmet-yolo:
+  # Head detector (helmet / no_helmet) for two-wheeler crops. The weight file is not in git and is
+  # produced by scripts/train_helmet.py, which needs data/road/helmet_labelled.
+  role: helmet_classifier
+  model_id: data/road/weights/helmet.pt
+  revision: scripts/train_helmet.py
+  license: AGPL-3.0 (YOLO base), CC-BY-4.0 (training data, cute-face/bike-helmet-dataset)
+  speed_class: fast
+  adapter: discern.models.adapters.yolo.YoloAdapter
+  vram_gb: 0.5
