@@ -133,3 +133,79 @@ def test_a_flicker_track_never_raises_an_event() -> None:
     short = track(7, "motorcycle", line(200, 400, 100), t1=0.3)
     rider = Rider(vehicle_track=7, riders=4, frames_seen=4, t_best=0.1)
     assert run([short], [rider], duration=6.0)[0] == []
+
+
+# person on the road
+
+
+def traffic(y: float = 420, vx: float = 300, n: int = 5, first_id: int = 20) -> list[Track]:
+    """Cars driving one after another along the same lane, spaced two seconds apart."""
+    start = -60 if vx > 0 else W + 60
+    return [
+        track(first_id + k, "car", line(start, y, vx, t0=2.0 * k), t0=2.0 * k, t1=2.0 * k + 4.6)
+        for k in range(n)
+    ]
+
+
+def crossing(id: int, x: float = 640, t0: float = 0.0, y0: float = 330) -> Track:
+    return track(id, "person", line(x, y0, 0, 30, t0=t0), t0=t0, t1=t0 + 7)
+
+
+def on_road(events: list[SafetyEvent]) -> list[SafetyEvent]:
+    return [e for e in events if e.kind == "person_on_road"]
+
+
+def test_person_standing_in_the_lane_is_one_event() -> None:
+    walker = track(1, "person", line(700, 415), t0=3, t1=7)
+    # detection drops out for half a second and comes back
+    for i in [i for i, t in walker.timestamps.items() if 4.5 < t < 5.0]:
+        del walker.frames[i], walker.timestamps[i], walker.scores[i]
+    lanes = [*traffic(395), *traffic(420, first_id=40), *traffic(445, first_id=60)]
+    events, checks = run([*lanes, walker])
+    [event] = on_road(events)
+    assert event.track_ids == [1] and event.certainty == "likely"
+    assert 3.5 < event.measurements["seconds"] < 4.5
+    assert event.reason.startswith("Person 1 was on the road for")
+    assert "allowed" in checks["person_on_road"].reason
+
+
+def test_person_on_the_pavement_is_not_flagged() -> None:
+    events, checks = run([*traffic(), track(1, "person", line(300, 330, 40), t1=10)])
+    assert on_road(events) == []
+    assert checks["person_on_road"].ran
+
+
+def test_riders_and_passengers_are_not_pedestrians() -> None:
+    def ride(id: int, label: str, dy: float) -> Track:
+        return track(id, label, line(100, 420 + dy, 150), t1=7)
+
+    pillion = Rider(vehicle_track=2, person_tracks=[1], riders=1, frames_seen=60,
+                    helmeted_heads=1, helmet_score=0.9)
+    assert on_road(run([*traffic(), ride(1, "person", -40), ride(2, "motorcycle", 0)],
+                       [pillion])[0]) == []
+    # the rider association missed this one, but the box still sits on the two-wheeler
+    assert on_road(run([*traffic(), ride(1, "person", -12), ride(2, "motorcycle", 0)])[0]) == []
+    # a rider whose two-wheeler was never detected moves faster than anyone runs
+    assert on_road(run([*traffic(), ride(1, "person", -12)])[0]) == []
+
+
+def test_people_on_the_road_together_are_one_event() -> None:
+    crowd = [track(i, "person", line(400 + 60 * i, 415), t0=i, t1=i + 3) for i in range(1, 6)]
+    [event] = on_road(run([*traffic(), *crowd])[0])
+    assert event.track_ids == [1, 2, 3, 4, 5]
+    assert event.measurements["people"] == 5
+    assert event.measurements["most_at_once"] in (3, 4)
+    late = track(9, "person", line(700, 415), t0=10, t1=12)
+    assert len(on_road(run([*traffic(), *crowd, late])[0])) == 2
+
+
+def test_road_surface_unknown_without_moving_vehicles() -> None:
+    _, checks = run([track(1, "person", line(700, 415)), track(2, "car", line(300, 420))])
+    assert not checks["person_on_road"].ran and checks["person_on_road"].reason
+
+
+def test_dashcam_person_in_the_path_is_flagged_and_on_the_side_is_not() -> None:
+    ahead = track(1, "person", line(640, 520), t1=3, size=(50, 150))
+    beside = track(2, "person", line(1050, 520), t1=3, size=(50, 150))
+    [event] = on_road(run([ahead, beside], camera=MOVING)[0])
+    assert event.track_ids == [1]
