@@ -1,0 +1,28 @@
+{
+  "name": "cuttack_100_106", "clip": "cuttack", "t0": 100.0, "t1": 106.0, "width": 1080, "height": 606,
+  "camera": "fixed", "lighting": "daylight, low sun, large dark shadow on the left", "weather": "clear, hazy",
+  "counts": {
+    "person": {"count": null, "min": 50, "max": 140},
+    "bicycle": {"count": null, "min": 0, "max": 10},
+    "motorcycle": {"count": null, "min": 30, "max": 90},
+    "car": {"count": 12, "min": 9, "max": 17},
+    "auto_rickshaw": {"count": 8, "min": 6, "max": 15},
+    "bus": {"count": 8, "min": 5, "max": 10},
+    "truck": {"count": 3, "min": 2, "max": 6},
+    "animal": {"count": 0, "min": 0, "max": 1}
+  },
+  "counts_notes": "25 px at 1280 is 21 px here. count null means a crowd: only the range is meant, and it is rough. Cars, positions at 100 s unless given: white hatchback (225, 437), silver hatchback (355, 475), white saloon (540, 468), red van with a roof rack (470, 465), silver jeep (515, 435), white saloon standing (310, 383), silver saloon standing (430, 392), dark hatchback (760, 520), white off-roader (680, 575), white saloon standing (695, 400), white saloon (612, 388), white van with a grey canopy (705, 580 at 104 s). max adds one or two standing cars of about 17 px, a far blue car and a dark roof entering at the bottom at 105.9 s. The red van, the jeep and the canopy van could be called trucks, hence the truck max. Autos: yellow and black (565, 490), black (645, 520), black behind it (625, 480), dark (510, 415), loaded yellow and green (560, 410), green (575, 398), two on the right (975, 420) and (1055, 430); max adds small ones of 15 to 20 px at the far kerbs. Buses: blue and white coach, green bus entering at 105 s, yellow bus (760, 385), grey bus behind it (880, 370), white bus (830, 350), and at the left edge two in shadow and a red one (180, 345), each about 20 to 30 px. Trucks: green flatbed (285, 440), blue pickup with a tarpaulin (510, 510), red lorry cab standing at (625, 420).",
+  "complete_kinds": ["possible_collision", "person_on_road", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 0.0, "t_end": 6.0, "users": ["person"], "strength": "clear", "notes": "Pedestrians cross and stand on the carriageway throughout."},
+    {"kind": "no_helmet", "t_start": 0.0, "t_end": 6.0, "users": ["motorcycle"], "strength": "arguable", "notes": "Heads too small to judge reliably."},
+    {"kind": "near_miss", "t_start": 0.0, "t_end": 6.0, "users": ["person", "motorcycle", "car"], "strength": "arguable", "notes": "Dense slow traffic with constant close passes."}
+  ],
+  "no_event": [[0.0, 6.0]],
+  "riders": [
+    {"t": 3.7, "box": [639, 501, 687, 549], "people": 1, "helmets": ["unknown"], "notes": ""},
+    {"t": 4.0, "box": [513, 549, 551, 602], "people": 2, "helmets": ["unknown", "unknown"], "notes": "Two people close together."},
+    {"t": 5.9, "box": [982, 404, 1016, 435], "people": 1, "helmets": ["unknown"], "notes": "Small, far side."}
+  ],
+  "notes": "Times of events and riders are relative to the window."
+}
