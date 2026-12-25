@@ -57,33 +57,6 @@ class QueryThresholds(_Frozen):
     region_min_fraction: float
 
 
-class DegradeThresholds(_Frozen):
-    """Synthetic degradation ranges, each (value at severity 0, value at severity 1)."""
-
-    fog_beta: tuple[float, float]  # scattering coefficient over normalised depth
-    fog_airlight: tuple[float, float]  # atmospheric light, 0..1
-    low_light_gamma: tuple[float, float]
-    low_light_scale: tuple[float, float]
-    low_light_peak: tuple[float, float]  # photons at full scale: lower means more shot noise
-    rain_density: tuple[float, float]  # streaks per pixel
-    rain_length: tuple[float, float]  # streak length as a fraction of frame height
-    rain_brightness: tuple[float, float]  # streak opacity, 0..1
-    rain_angle_degrees: float  # streak tilt from vertical
-    rain_fall_fraction: float  # per-frame streak fall as a fraction of frame height
-    noise_sigma: tuple[float, float]  # gaussian sigma in 8-bit levels
-    noise_peak: tuple[float, float]  # poisson photons at full scale
-
-
-class EvalGateThresholds(_Frozen):
-    """Gate: a higher-is-better metric must reach its minimum, a lower-is-better metric must stay
-    under its maximum, each within a relative tolerance."""
-
-    experiment: str  # MLflow experiment holding the gate runs
-    tolerance: float  # relative slack applied to every threshold
-    minimums: dict[str, float]
-    maximums: dict[str, float]
-
-
 class GpuSeconds(_Frozen):
     """Duration requested for each GPU-decorated call (ZeroGPU `duration`)."""
 
@@ -126,8 +99,6 @@ class RoadThresholds(_Frozen):
 
 
 class Thresholds(_Frozen):
-    degrade: DegradeThresholds
-    eval_gate: EvalGateThresholds
     grouping: GroupingThresholds
     agent: AgentThresholds
     video: VideoThresholds

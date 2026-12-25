@@ -76,11 +76,6 @@ def test_workflows_are_least_privilege_and_never_use_pull_request_target() -> No
         assert "permissions" in doc, f"{name} needs an explicit top-level permissions block"
 
 
-def test_self_hosted_gate_never_runs_on_pull_requests() -> None:
-    doc = workflows()["gate.yml"]
-    assert "pull_request" not in doc.get("on", doc.get(True))
-
-
 def test_deploy_pins_the_package_that_receives_the_token() -> None:
     text = (ROOT / ".github" / "workflows" / "deploy-space.yml").read_text("utf-8")
     assert "huggingface_hub==" in text
