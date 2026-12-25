@@ -6,6 +6,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from discern.config.settings import RoadThresholds
+from discern.road.contact import capital, certainty, name, one_per_situation, pair_events
 from discern.road.kinematics import (
     FLOW_AGREEMENT,
     ROAD_MIN_VEHICLES,
@@ -20,15 +21,14 @@ from discern.road.kinematics import (
 from discern.road.schemas import (
     MOTOR_VEHICLES,
     CameraMotion,
-    Certainty,
     Check,
+    EventKind,
     Rider,
     SafetyEvent,
 )
 from discern.video.types import Track
 
-LIKELY_SAMPLES = 5  # half a second of evidence at 10 fps: less is too thin to be more than "review"
-SAME_SITUATION = 2.0  # seconds: a repeat of the same thing within this time is the same event
+CONTACT_KINDS: tuple[EventKind, EventKind] = ("possible_collision", "near_miss")
 TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
 MOSTLY = 0.7  # share of samples that must agree before a stretch of time counts
@@ -65,20 +65,23 @@ def run_checks(
     }
     ridden = [(r, usable[r.vehicle_track]) for r in riders if r.vehicle_track in usable]
     paths = build_paths(list(usable.values()), camera, frame_size)
-    aboard = _aboard(paths)
+    # people on a vehicle move with it: the vehicle stands for them
     rider_ids = {i for r in riders for i in r.person_tracks}
-    walkers = [
+    users = [
         (p, on)
-        for p, on in zip(paths, aboard, strict=True)
-        if p.label == "person"
-        and p.id not in rider_ids
-        and on.mean() < 0.5
-        and np.median(p.speed) <= RUNNING_SPEED
+        for p, on in zip(paths, _aboard(paths), strict=True)
+        if p.id not in rider_ids and on.mean() < 0.5
     ]
+    walkers = [u for u in users if u[0].label == "person" and np.median(u[0].speed) < RUNNING_SPEED]
+    contacts = one_per_situation(
+        pair_events([p for p, _ in users], camera.kind == "moving", thresholds)
+    )
     road = RoadMap(paths, frame_size, thresholds.moving_speed) if camera.kind == "fixed" else None
     found: list[Found] = [
-        ([], Check(kind="possible_collision", ran=True)),
-        ([], Check(kind="near_miss", ran=True)),
+        *(
+            ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True))
+            for kind in CONTACT_KINDS
+        ),
         _no_helmet(ridden, thresholds),
         _overloaded(ridden, thresholds),
         _person_on_road(walkers, road, frame_size, thresholds),
@@ -88,18 +91,6 @@ def run_checks(
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
     return numbered, [check for _, check in found]
-
-
-def _certainty(clear: bool, samples: int) -> Certainty:
-    return "likely" if clear and samples >= LIKELY_SAMPLES else "review"
-
-
-def _name(track_id: int, label: str) -> str:
-    return f"{label.replace('auto_rickshaw', 'auto-rickshaw')} {track_id}"
-
-
-def _sentence(text: str) -> str:
-    return text[0].upper() + text[1:]
 
 
 def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Found:
@@ -113,7 +104,7 @@ def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Foun
         SafetyEvent(
             id=0,
             kind="no_helmet",
-            certainty=_certainty(
+            certainty=certainty(
                 r.helmet_score >= t.helmet_score * (1 + t.review_margin), r.frames_seen
             ),
             t_start=v.t_start,
@@ -122,7 +113,7 @@ def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Foun
             track_ids=[v.id],
             measurements={"bare_heads": r.bare_heads, "people": r.riders, "score": r.helmet_score},
             reason=f"{r.bare_heads} of {r.riders} {'people' if r.riders > 1 else 'person'} on "
-            f"{_name(v.id, v.label)} appeared to wear no helmet.",
+            f"{name(v.id, v.label)} appeared to wear no helmet.",
         )
         for r, v in judged
         if r.bare_heads > 0
@@ -137,13 +128,13 @@ def _overloaded(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Fou
         SafetyEvent(
             id=0,
             kind="overloaded_two_wheeler",
-            certainty=_certainty(r.riders >= t.max_riders * (1 + t.review_margin), r.frames_seen),
+            certainty=certainty(r.riders >= t.max_riders * (1 + t.review_margin), r.frames_seen),
             t_start=v.t_start,
             t_end=v.t_end,
             t_peak=min(max(r.t_best, v.t_start), v.t_end),
             track_ids=[v.id, *r.person_tracks],
             measurements={"people": r.riders, "frames_seen": r.frames_seen},
-            reason=f"{r.riders} people were on {_name(v.id, v.label)}.",
+            reason=f"{r.riders} people were on {name(v.id, v.label)}.",
         )
         for r, v in ridden
         if r.riders > t.max_riders
@@ -275,13 +266,13 @@ def _wrong_way(paths: Sequence[Path], road: RoadMap | None, t: RoadThresholds) -
                 SafetyEvent(
                     id=0,
                     kind="wrong_way",
-                    certainty=_certainty(clear, b - a + 1),
+                    certainty=certainty(clear, b - a + 1),
                     t_start=p.t[a],
                     t_end=p.t[b],
                     t_peak=(p.t[a] + p.t[b]) / 2,
                     track_ids=[p.id],
                     measurements={"seconds": round(seconds, 1), "others": others},
-                    reason=f"{_sentence(_name(p.id, p.label))} moved against the direction of "
+                    reason=f"{capital(name(p.id, p.label))} moved against the direction of "
                     f"{others} other vehicles for {seconds:.1f} s.",
                 )
             )
@@ -340,13 +331,13 @@ def _stopped(
             SafetyEvent(
                 id=0,
                 kind="stopped_vehicle",
-                certainty=_certainty(clear and others >= 2 * ROAD_MIN_VEHICLES, samples),
+                certainty=certainty(clear and others >= 2 * ROAD_MIN_VEHICLES, samples),
                 t_start=start,
                 t_end=end,
                 t_peak=start,
                 track_ids=[p.id],
                 measurements={"seconds": round(seconds, 1), "others": others},
-                reason=f"{_sentence(_name(p.id, p.label))} stood still for {seconds:.1f} s where "
+                reason=f"{capital(name(p.id, p.label))} stood still for {seconds:.1f} s where "
                 f"{others} other vehicles drove through.",
             )
         )

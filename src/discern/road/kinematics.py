@@ -26,8 +26,9 @@ FLOW_AGREEMENT = 0.9  # length of the mean unit direction: below this the traffi
 
 @dataclass(frozen=True, eq=False)
 class Path:
-    """A track's untruncated samples. `box`, `vel` and `size` are stabilised pixels, `seen` is the
-    smoothed box in frame pixels and `growth` its relative growth per second."""
+    """A track's untruncated samples. `box`, `vel` and `size` are stabilised pixels (reference
+    frame; on a moving camera at the scale of the current frame), `seen` is the smoothed box in
+    frame pixels and `growth` its relative growth per second."""
 
     id: int
     label: str
@@ -64,7 +65,10 @@ def build_path(track: Track, camera: CameraMotion, frame_size: tuple[int, int]) 
     if len(t) < 3:
         return None
     seen, seen_rate = _line_fit(t, raw)
-    box, rate = _line_fit(t, _stabilise(raw, frame, camera))
+    stabilised, zoom = _stabilise(raw, frame, camera)
+    box, rate = _line_fit(t, stabilised)
+    if camera.kind == "moving":  # driving forward shrinks the reference frame without end
+        box, rate = box / zoom[:, None], rate / zoom[:, None]
     # An occluder hides one side of a road user, which moves only the edge it covers. Real motion
     # moves both edges, so the smaller agreeing one is what is certain.
     vel = np.stack([_agree(rate[:, 0], rate[:, 2]), _agree(rate[:, 1], rate[:, 3])], axis=1)
@@ -115,14 +119,15 @@ def _line_fit(t: Floats, values: Floats) -> tuple[Floats, Floats]:
     return mean_v + slope * (s - mean_s)[:, None], slope
 
 
-def _stabilise(raw: Floats, frame: Ints, camera: CameraMotion) -> Floats:
-    """Map each box by its bottom centre and scale, so a camera roll does not inflate it."""
+def _stabilise(raw: Floats, frame: Ints, camera: CameraMotion) -> tuple[Floats, Floats]:
+    """Boxes in the reference frame and the scale of each map. A box is mapped by its bottom
+    centre and scale, so a camera roll does not inflate it."""
     m = np.array([camera.to_reference.get(int(i), IDENTITY) for i in frame], dtype=np.float64)
     x, y = (raw[:, 0] + raw[:, 2]) / 2, raw[:, 3]
     cx, cy = m[:, 0] * x + m[:, 1] * y + m[:, 2], m[:, 3] * x + m[:, 4] * y + m[:, 5]
     zoom = np.sqrt(np.abs(m[:, 0] * m[:, 4] - m[:, 1] * m[:, 3]))
     half, tall = zoom * (raw[:, 2] - raw[:, 0]) / 2, zoom * (raw[:, 3] - raw[:, 1])
-    return np.stack([cx - half, cy - tall, cx + half, cy], axis=1)
+    return np.stack([cx - half, cy - tall, cx + half, cy], axis=1), zoom
 
 
 def runs(mask: Bools, t: Floats, max_gap: float) -> list[tuple[int, int]]:

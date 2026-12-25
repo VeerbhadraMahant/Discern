@@ -323,3 +323,86 @@ def test_swaying_camera_does_not_move_a_stationary_vehicle() -> None:
     assert alone == [] and not checks["person_on_road"].ran  # nothing moved, so no road was learned
     broken = seen(track(1, "car", pulls_up(640, 420, 14, 14), t0=12, t1=30))
     assert len(stopped(run([*map(seen, traffic()), broken, parked], camera=camera)[0])) == 1
+
+
+# near miss and possible collision between two road users
+
+
+def contacts(events: list[SafetyEvent]) -> list[SafetyEvent]:
+    return [e for e in events if e.kind in ("near_miss", "possible_collision")]
+
+
+def brakes(x: float, y: float, v: float, at: float, stop: float) -> Place:
+    """Drives at `v` px/s from `x`, then brakes evenly from `at` to a halt in `stop` seconds."""
+
+    def place(t: float) -> tuple[float, float]:
+        braking = min(max(t - at, 0), stop)
+        return x + v * min(t, at) + v * braking - v * braking**2 / (2 * stop), y
+
+    return place
+
+
+def test_emergency_stop_short_of_a_crossing_motorcycle_is_a_near_miss() -> None:
+    # at 24 px per metre: 45 km/h, braking at 8 m/s2, one metre left at the end
+    car = track(4, "car", brakes(100, 420, 300, at=1.2, stop=1.5), t1=4)
+    bike = track(9, "motorcycle", line(792, 420), t1=4)
+    events = contacts(run([car, bike])[0])
+    assert kinds(events) == ["near_miss"]
+    [event] = events
+    assert event.track_ids == [4, 9] and 1.2 < event.t_peak < 2.7
+    assert event.measurements["seconds_to_contact"] <= 0.8
+    assert event.reason == (
+        f"Car 4 and motorcycle 9 closed to {event.measurements['seconds_to_contact']:.1f} s "
+        "from contact but did not touch."
+    )
+
+
+def test_normal_following_and_stopping_behind_a_car_is_not_flagged() -> None:
+    lead, follow = brakes(300, 420, 200, 2, 3), brakes(130, 420, 200, 2.4, 3)
+    assert contacts(run([track(1, "car", lead), track(2, "car", follow)])[0]) == []
+
+
+def test_opposite_lanes_passing_is_not_flagged() -> None:
+    for gap in (40, 30, 22):
+        near = track(1, "car", line(100, 420 + gap, 350), t1=3)
+        far = track(2, "car", line(1150, 420, -350), t1=3)
+        assert contacts(run([near, far])[0]) == [], gap
+
+
+def test_car_passing_behind_another_is_not_flagged() -> None:
+    front = track(1, "car", line(640, 460), t1=5, size=(220, 120))
+    behind = track(2, "car", line(100, 420, 250), t1=5)
+    assert contacts(run([front, behind])[0]) == []
+
+
+def test_car_vanishing_behind_a_bus_is_not_a_collision() -> None:
+    """The visible part shrinks against the bus while the car drives on at the same speed."""
+    bus = track(1, "bus", line(800, 440), t1=5, size=(360, 150))
+
+    def visible_width(t: float) -> float:
+        return float(np.clip(620 - (45 + 260 * t), 12, 110))
+
+    car = track(2, "car", lambda t: (45 + 260 * t + visible_width(t) / 2, 425), t1=2.1,
+                size=lambda t: (visible_width(t), 60))
+    assert contacts(run([bus, car])[0]) == []
+
+
+def test_abrupt_stop_at_contact_is_a_possible_collision_and_not_a_near_miss() -> None:
+    car = track(4, "car", lambda t: (100 + 300 * min(t, 1.55), 420), t1=5)
+    bike = track(9, "motorcycle", line(645, 420), t1=5)
+    [event] = contacts(run([car, bike])[0])
+    assert event.kind == "possible_collision" and event.track_ids == [4, 9]
+    assert event.certainty == "likely" and event.measurements["speed_change"] < -1.5
+    assert abs(event.t_peak - 1.5) < 0.4 and "may be a collision" in event.reason
+
+
+def test_people_are_not_near_missed_by_their_own_vehicle_or_each_other() -> None:
+    a = track(1, "person", line(400, 420, 60), t1=5)
+    b = track(2, "person", line(700, 420, -60), t1=5)
+    assert contacts(run([a, b])[0]) == []
+
+
+def test_pair_on_a_moving_camera_is_never_more_than_review() -> None:
+    car = track(4, "car", lambda t: (100 + 300 * min(t, 1.55), 420), t1=5)
+    bike = track(9, "motorcycle", line(645, 420), t1=5)
+    assert {e.certainty for e in contacts(run([car, bike], camera=MOVING)[0])} == {"review"}
