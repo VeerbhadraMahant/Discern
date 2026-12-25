@@ -1,0 +1,18 @@
+{
+  "name": "a40_0_20", "clip": "a40", "t0": 0.0, "t1": 20.0, "width": 1280, "height": 720,
+  "camera": "fixed", "lighting": "daylight, bright sun", "weather": "clear",
+  "counts": {
+    "person": {"count": 0, "min": 0, "max": 0},
+    "bicycle": {"count": 0, "min": 0, "max": 0},
+    "motorcycle": {"count": 0, "min": 0, "max": 0},
+    "car": {"count": 25, "min": 23, "max": 35},
+    "auto_rickshaw": {"count": 0, "min": 0, "max": 0},
+    "bus": {"count": 0, "min": 0, "max": 0},
+    "truck": {"count": 4, "min": 3, "max": 6},
+    "animal": {"count": 0, "min": 0, "max": 0}
+  },
+  "counts_notes": "Both carriageways. Left (towards the camera): 17 cars, counted as they pass x about 620, y about 500, and again nearer the camera (15 agree; the 16th is a white car of about 24 px at 20 s and the 17th a white delivery van of about 28 px, labelled car although some would say truck), plus 3 trucks and a red truck that reaches about 25 px at 20 s. Right (away from the camera): 8 cars that enter from the bottom edge at about 5.3, 6.4, 7.0, 7.8, 8.0, 9.0, 11.0 and 15.0 s, no trucks. min leaves out the 16th car and the van. max adds cars of about 15 to 22 px: 7 on the left at 20 s, 3 on the right at 0 s; for trucks, a second one behind the red truck and the car transporter at 0 s.",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [], "no_event": [[0.0, 20.0]], "riders": [],
+  "notes": ""
+}
