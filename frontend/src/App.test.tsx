@@ -28,7 +28,9 @@ describe("hash routing", () => {
   it("defaults to the landing page and opens the app from the landing call to action, then navigates with the header links", async () => {
     renderApp(<Shell />, { session: null });
     expect(await screen.findByRole("heading", { level: 1, name: /Ask a video a question/ })).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole("link", { name: "Open the app" })[0]!);
+    // The link carries ?mock=0 so a sticky demo flag is cleared; jsdom cannot do that page load, so follow the hash.
+    expect(screen.getAllByRole("link", { name: "Open the app" })[0]).toHaveAttribute("href", "?mock=0#/clean");
+    go("#/clean");
     expect(await screen.findByRole("heading", { level: 1, name: "Clean" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: /Ask/ }));
     expect(await screen.findByRole("heading", { level: 1, name: "Ask" })).toBeInTheDocument();

@@ -92,7 +92,7 @@ function ShotCards() {
 }
 
 export function CleanView() {
-  const { session, info, uploadFile, phase, error, clearError, clean, ingest, runClean, runIngest } = useDiscern();
+  const { session, info, uploadFile, phase, error, clearError, clean, ingest, runClean, runIngest, isMock } = useDiscern();
   const working = phase === "uploading" || phase === "cleaning" || phase === "ingesting";
   const uploading = phase === "uploading";
 
@@ -100,6 +100,14 @@ export function CleanView() {
     <>
       <Banner title="Clean" kicker="Upload an image or a video and see how Discern cleans it, step by step." />
       <div className="page flex flex-col gap-10 py-10">
+        {isMock && (
+          <p role="note" className="border border-ink bg-parchment p-4 font-semibold">
+            Demo mode: nothing you upload is processed, and the pictures below are placeholders.{" "}
+            <a href="?mock=0#/clean" className="link">
+              Switch to the real backend
+            </a>
+          </p>
+        )}
         <Card as="section" aria-labelledby="up-h" className="flex flex-col gap-4">
           <h2 id="up-h" className="type-h2">
             Your file

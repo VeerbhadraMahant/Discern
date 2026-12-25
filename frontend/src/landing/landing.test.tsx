@@ -58,7 +58,7 @@ describe("landing page routing and links", () => {
   it("points the call-to-action links at the app and at demo mode", async () => {
     renderApp(<Shell />, { session: null });
     await screen.findByRole("heading", { level: 1, name: /Ask a video a question/ });
-    for (const link of screen.getAllByRole("link", { name: "Open the app" })) expect(link).toHaveAttribute("href", "#/clean");
+    for (const link of screen.getAllByRole("link", { name: "Open the app" })) expect(link).toHaveAttribute("href", "?mock=0#/clean");
     for (const link of screen.getAllByRole("link", { name: "Try with demo data" })) expect(link).toHaveAttribute("href", "?mock=1#/clean");
     expect(screen.getByRole("link", { name: /Repository on GitHub/ })).toHaveAttribute("href", "https://github.com/VeerbhadraMahant/Discern");
   });

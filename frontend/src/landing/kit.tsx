@@ -167,7 +167,7 @@ export function Tabs({
   );
 }
 
-export const APP_HREF = "#/clean";
+export const APP_HREF = "?mock=0#/clean";
 export const DEMO_HREF = "?mock=1#/clean";
 
 export function PrimaryLink({ href, children, onInk = false }: { href: string; children: ReactNode; onInk?: boolean }) {
