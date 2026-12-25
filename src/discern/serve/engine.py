@@ -24,25 +24,14 @@ from PIL import ImageDraw
 from discern.agent.med import detect_image
 from discern.agent.nodes.restorer_select import NONE
 from discern.agent.sair import plan_image
-from discern.agent.schemas import DetectorInfo, SceneProfile, ShotPlan
-from discern.config.settings import ServeThresholds, Settings, load_settings
-from discern.experience.aggregate import Memory, MemoryVersion, load_memory, memory_path
-from discern.experience.injection import render_for
-from discern.experience.policy import (
-    DecisionPolicy,
-    build_policy,
-    detector_decision,
-    record_decision,
-)
-from discern.experience.promotion import read_pointer
-from discern.experience.schema import Node
+from discern.agent.schemas import SceneProfile, ShotPlan
+from discern.config.settings import Settings, load_settings
 from discern.feedback.schema import Feedback, FeedbackStore, StoredFeedback
 from discern.index.video_index import Segment, VideoIndex, build_index
 from discern.models.loading import load_adapter
 from discern.models.manager import ModelManager, RegistryEntry
 from discern.models.registry import load_registry
 from discern.models.roles import SCORE_FLOOR, Detection, Image
-from discern.monitor.summary import SessionRecord, render_markdown, summarise
 from discern.query.executors import Services
 from discern.query.schemas import ConversationState, ResultSet
 from discern.query.session import answer_question
@@ -194,17 +183,6 @@ def _seconds(name: str) -> Callable[..., int]:
     return duration
 
 
-def load_pinned_memory(serve: ServeThresholds) -> Memory | None:
-    """The memory version pinned by the pointer file in `serve.memory_dir`; None when there is no
-    pointer or the file it names is missing (the agent then runs without experience)."""
-    directory = Path(serve.memory_dir)
-    version = read_pointer(directory / serve.memory_pointer)
-    if version is None:
-        return None
-    path = memory_path(directory, version)
-    return load_memory(path) if path.exists() else None
-
-
 def profile_from_plan(plan: ShotPlan) -> SceneProfile:
     """Rebuild the perceived profile from the key recorded in the plan's first decision."""
     scene, illum, vis, scale_, density = plan.decisions[0].split(": ", 1)[1].split("|")
@@ -258,7 +236,6 @@ class Engine:
         loader: Loader | None = None,
         store: SessionStore | None = None,
         feedback_root: Path | None = None,
-        memory: Memory | None = None,
     ) -> None:
         self.settings = settings
         self.registry = dict(registry)
@@ -271,13 +248,11 @@ class Engine:
         self.feedback = FeedbackStore(
             feedback_root or Path(os.environ.get(FEEDBACK_ENV_VAR, "data/feedback"))
         )
-        self.memory = memory
         self._manager: ModelManager | None = None
         self._sessions: dict[str, VideoSession] = {}
         self._cleans: dict[str, CleanResult] = {}
         self._media: dict[str, Path] = {}
         self._traces: dict[str, list[RequestTrace]] = {}
-        self._records: list[SessionRecord] = []
         self._gpu_ms: dict[str, list[float]] = {}
 
     # ---- models ------------------------------------------------------------------------------
@@ -325,47 +300,11 @@ class Engine:
             {name: (role, name) for role, name in models.items() if role.startswith("detector_")},
         )
 
-    @property
-    def catalog(self) -> list[DetectorInfo]:
-        return [
-            DetectorInfo(
-                name=name,
-                capabilities=f"{self.registry[name].role.replace('_', ' ')} "
-                f"({self.registry[name].model_id})",
-                speed_class=self.registry[name].speed_class,
-            )
-            for name in self.detectors
-        ]
-
     def _vlm(self) -> Any:
         return self.manager.get("agent_vlm")
 
     def _embedder(self) -> Any:
         return self.manager.get("embedder")
-
-    def _experience(self, profile: SceneProfile, *nodes: Node) -> str:
-        """Retrieved experience for `profile` rendered for the given nodes; empty without memory."""
-        if self.memory is None:
-            return ""
-        return render_for(self.memory, profile.key, nodes, self.settings.thresholds.experience)
-
-    def _plan_experience(self, profile: SceneProfile) -> str:
-        return self._experience(profile, "restorer", "sr")
-
-    def _available_detectors(self) -> list[str]:
-        return [d.name for d in self.catalog if d.name in self.detectors]
-
-    def _policy(self, profile: SceneProfile) -> DecisionPolicy | None:
-        """Experience-gated decisions for `profile` (mode `experience.policy_mode`); None without
-        memory, or without configuration stats in joint mode (the VLM decides)."""
-        thresholds = self.settings.thresholds
-        return build_policy(
-            self.memory,
-            profile,
-            thresholds.experience,
-            self._available_detectors(),  # catalog order: detect_image's ranking without priority
-            thresholds.agent.top_k_detectors,
-        )
 
     # ---- measurement and bookkeeping ---------------------------------------------------------
 
@@ -398,22 +337,9 @@ class Engine:
             )
         ]
 
-    def _log_request(
-        self,
-        session_id: str | None,
-        kind: str,
-        events: list[TraceEvent],
-        *,
-        profile_key: str | None = None,
-        grounded: bool = True,
-    ) -> None:
+    def _log_request(self, session_id: str | None, kind: str, events: list[TraceEvent]) -> None:
         if session_id is not None:
             self._traces.setdefault(session_id, []).append(RequestTrace(kind, tuple(events)))
-        self._records.append(
-            SessionRecord(
-                query_type=kind, profile_key=profile_key, grounded=grounded, events=events
-            )
-        )
 
     def trace_events(self, session_id: str | None) -> list[TraceEvent]:
         """Every event recorded for a session, oldest first."""
@@ -480,9 +406,7 @@ class Engine:
             trace,
             working,
             self.restorers,
-            experience=self._plan_experience,
             settings=self.settings,
-            policy=self._policy,
         )
         cleaned = chosen
         if plan.sr_factor and "super_resolver" in self.settings.profile.models:
@@ -531,33 +455,22 @@ class Engine:
         )
         if session_id is not None:
             self._cleans[session_id] = result
-        self._log_request(session_id, "clean_image", events, profile_key=result.profile.key)
+        self._log_request(session_id, "clean_image", events)
         return result
 
     @gpu(duration=_seconds("detect"))
     def _detect_gpu(
-        self, cleaned: Image, targets: list[str], profile: SceneProfile
+        self, cleaned: Image, targets: list[str]
     ) -> tuple[list[Detection], list[TraceEvent]]:
         trace = TraceCollector()
-        decision = detector_decision(
-            self._policy(profile),
-            self.settings.thresholds.agent.top_k_detectors,
-            self._available_detectors(),
-        )
-        if decision is not None:
-            record_decision(trace, decision)
         found = detect_image(
             self._vlm(),
             trace,
             cleaned,
             targets,
-            profile,
             self.detectors,
-            self.catalog,
             adjudicate_all=False,  # groups two detectors agree on skip the VLM (as evaluated)
             settings=self.settings,
-            experience=self._experience(profile, "detector_set"),
-            preferred=None if decision is None else decision.detectors,
         )
         return found, trace.events
 
@@ -567,7 +480,7 @@ class Engine:
         if not wanted:
             raise EngineError("enter at least one target, for example: car, person")
         before = self._gpu_total_ms()
-        found, events = self._detect_gpu(result.cleaned, wanted, result.profile)
+        found, events = self._detect_gpu(result.cleaned, wanted)
         events = events + self._gpu_event("detect", before)
         detections = [d.model_copy(update={"box": result.to_original(d.box)}) for d in found]
         if result.session_id is not None:
@@ -586,9 +499,7 @@ class Engine:
             self._vlm(),
             trace,
             self.restorers,
-            experience=self._plan_experience,
             settings=self.settings,
-            policy=self._policy,
         )
         return ingest.info, ingest.shots, ingest.plans, trace.events
 
@@ -635,8 +546,7 @@ class Engine:
         events = events + index_events + self._gpu_event("ingest", before)
         session = VideoSession(session_id, ingest, index)
         self._sessions[session_id] = session
-        first = plans[shots[0].id]
-        self._log_request(session_id, "ingest", events, profile_key=profile_from_plan(first).key)
+        self._log_request(session_id, "ingest", events)
         report(1.0, "ready")
         return session
 
@@ -732,9 +642,7 @@ class Engine:
         events = events + self._gpu_event("ask", before)
         evidence = _evidence(result, events)
         kind = result.facts.query_type if result else "clarification"
-        self._log_request(
-            session.session_id, kind, events, grounded=result.grounded if result else True
-        )
+        self._log_request(session.session_id, kind, events)
         return text, evidence
 
     def annotated_video(self, session: VideoSession, result_set_id: str) -> Path:
@@ -744,7 +652,7 @@ class Engine:
         render_video(session.ingest.path, result.tracks, destination)
         return destination
 
-    # ---- feedback, monitoring, About ---------------------------------------------------------
+    # ---- feedback, About ---------------------------------------------------------------------
 
     def submit_feedback(self, session_id: str | None, feedback: Feedback) -> StoredFeedback:
         """Store feedback. The session's media is kept only when `feedback.retain_media` is set."""
@@ -756,25 +664,6 @@ class Engine:
             if feedback.image_size is None and clean is not None:
                 update["image_size"] = (clean.original.shape[1], clean.original.shape[0])
         return self.feedback.add(feedback.model_copy(update=update), media)
-
-    def monitoring_markdown(self) -> str:
-        weights = self.settings.thresholds.experience.similarity_weights
-        drift = self.settings.thresholds.monitor.drift_similarity
-        memory = self.memory or Memory(
-            version=MemoryVersion(
-                id="none", created=datetime.now(UTC), record_count=0, source_hash=""
-            ),
-            stats=(),
-        )
-        text = render_markdown(summarise(self._records, memory, weights, drift))
-        if self.memory is None:
-            text = "\n".join(
-                "Drift: not measured (no experience memory is loaded)."
-                if line.startswith("Uploads without a close experience match")
-                else line
-                for line in text.splitlines()
-            )
-        return text
 
     def limits_markdown(self) -> str:
         p, s = self.settings.profile, self.settings.thresholds.serve
@@ -846,7 +735,4 @@ def _evidence(result: ResultSet | None, events: list[TraceEvent]) -> Evidence:
 
 def build_engine(profile_name: str | None = None) -> Engine:
     """Engine for the active profile (`DISCERN_PROFILE` when no name is given)."""
-    settings = load_settings(profile_name)
-    return Engine(
-        settings, load_registry(), memory=load_pinned_memory(settings.thresholds.serve)
-    )
+    return Engine(load_settings(profile_name), load_registry())

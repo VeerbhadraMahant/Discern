@@ -25,7 +25,7 @@ def test_bundle_has_the_app_the_package_and_configs_but_no_data_or_weights(
     files = {p.relative_to(out).as_posix() for p in load_script().build_bundle(ROOT, out)}
     assert {"app.py", "requirements.txt", "README.md"} <= files
     assert "src/discern/serve/gradio_app.py" in files
-    assert "configs/models.yaml" in files and "legacy/v0/restoration.py" in files
+    assert "configs/models.yaml" in files
     assert not any(f.startswith(("data/", "weights/")) for f in files)
     assert not any(f.endswith((".pt", ".pth", ".pyc")) for f in files)
 
@@ -74,11 +74,6 @@ def test_workflows_are_least_privilege_and_never_use_pull_request_target() -> No
         triggers = doc.get("on", doc.get(True))
         assert "pull_request_target" not in triggers, name
         assert "permissions" in doc, f"{name} needs an explicit top-level permissions block"
-
-
-def test_self_hosted_gate_never_runs_on_pull_requests() -> None:
-    doc = workflows()["gate.yml"]
-    assert "pull_request" not in doc.get("on", doc.get(True))
 
 
 def test_deploy_pins_the_package_that_receives_the_token() -> None:

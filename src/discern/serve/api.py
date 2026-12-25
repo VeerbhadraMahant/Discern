@@ -154,7 +154,6 @@ class DiscernApi:
                     for role, name in profile.models.items()
                 ],
                 "measured_gpu_seconds": e.measured_gpu_seconds(),
-                "memory_version": None if e.memory is None else e.memory.version.id,
             }
 
         return self._safe(run)

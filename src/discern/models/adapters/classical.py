@@ -1,19 +1,12 @@
-"""Classical restorers from legacy/v0 behind the Restorer protocol. No weights, CPU only."""
+"""Classical restorers (discern.vision.restoration) behind the Restorer protocol."""
 
-import sys
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 
 from discern.models.manager import RegistryEntry
 from discern.models.roles import Image
-
-_LEGACY = Path(__file__).resolve().parents[4] / "legacy" / "v0"
-if str(_LEGACY) not in sys.path:
-    sys.path.insert(0, str(_LEGACY))
-
-import restoration  # noqa: E402  (legacy/v0/restoration.py, importable after the path edit)
+from discern.vision import restoration
 
 
 class _ClassicalRestorer:
@@ -23,7 +16,7 @@ class _ClassicalRestorer:
         self.name = entry.name
 
     def restore(self, image: Image) -> Image:
-        # The legacy functions are written for OpenCV BGR arrays.
+        # The functions are written for OpenCV BGR arrays.
         out = type(self)._func(np.ascontiguousarray(image[:, :, ::-1]))
         return np.ascontiguousarray(out[:, :, ::-1])
 

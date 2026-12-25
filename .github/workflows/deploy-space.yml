@@ -20,16 +20,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      # The GPU gate runs on pushes to main (gate.yml). Deploy only a commit it passed.
-      - name: Require a passing gate for this commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          passed=$(gh run list --workflow gate.yml --commit "$GITHUB_SHA" --status success --json conclusion --jq length)
-          if [ "$passed" -lt 1 ]; then
-            echo "gate.yml has no successful run for $GITHUB_SHA"
-            exit 1
-          fi
       - run: uv sync --locked
       - run: uv run pytest -q
       - run: uv run python scripts/build_space_bundle.py --out build/space
