@@ -115,28 +115,28 @@ real-esrgan-x4plus:
   adapter: discern.models.adapters.real_esrgan.RealEsrganAdapter
   vram_gb: 0.9
 classical-dehaze:
-  # Dark channel prior from legacy/v0/restoration.py. No weights; always available.
+  # Dark channel prior (discern.vision.restoration). No weights; always available.
   role: restorer_dehaze
-  model_id: legacy/v0/restoration.py:dehaze
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:dehaze
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalDehazeAdapter
   vram_gb: 0.0
 classical-lowlight:
-  # CLAHE plus gamma from legacy/v0/restoration.py.
+  # CLAHE plus gamma (discern.vision.restoration).
   role: restorer_lowlight
-  model_id: legacy/v0/restoration.py:low_light_enhancement
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:low_light_enhancement
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalLowLightAdapter
   vram_gb: 0.0
 classical-denoise:
-  # Non-local means from legacy/v0/restoration.py.
+  # Non-local means (discern.vision.restoration).
   role: restorer_denoise
-  model_id: legacy/v0/restoration.py:denoise
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:denoise
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalDenoiseAdapter

@@ -25,7 +25,7 @@ def test_bundle_has_the_app_the_package_and_configs_but_no_data_or_weights(
     files = {p.relative_to(out).as_posix() for p in load_script().build_bundle(ROOT, out)}
     assert {"app.py", "requirements.txt", "README.md"} <= files
     assert "src/discern/serve/gradio_app.py" in files
-    assert "configs/models.yaml" in files and "legacy/v0/restoration.py" in files
+    assert "configs/models.yaml" in files
     assert not any(f.startswith(("data/", "weights/")) for f in files)
     assert not any(f.endswith((".pt", ".pth", ".pyc")) for f in files)
 

@@ -68,7 +68,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
-extend-exclude = ["legacy", "src/discern/models/adapters/_vendor"]
+extend-exclude = ["src/discern/models/adapters/_vendor"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
