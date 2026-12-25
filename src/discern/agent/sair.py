@@ -21,10 +21,12 @@ def plan_image(
     image: Image,
     restorers: Mapping[str, Restorer],
     settings: Settings | None = None,
+    super_resolution: bool = True,
 ) -> tuple[ShotPlan, Image]:
     """Plan SAIR decisions for one image. Returns the plan and the original or restored image.
 
-    Super-resolution is only decided here (`sr_factor`); applying it is the caller's job.
+    Super-resolution is only decided here (`sr_factor`); applying it is the caller's job. A caller
+    that never applies it passes `super_resolution=False` to save the VLM call.
     """
     target = (settings or load_settings()).thresholds.agent.sr_target_long_side
     decisions: list[str] = []
@@ -54,13 +56,16 @@ def plan_image(
                 chosen, use_restored = restored, True
             decisions.append(f"image_select: {choice}")
 
-    factor = sr_select(vlm, trace, chosen, profile, target).factor
-    decisions.append(f"sr_select: {factor}")
+    sr_factor: int | None = None
+    if super_resolution:
+        factor = sr_select(vlm, trace, chosen, profile, target).factor
+        decisions.append(f"sr_select: {factor}")
+        sr_factor = None if factor == "off" else factor
 
     plan = ShotPlan(
         restorer=restorer_name,
         use_restored=use_restored,
-        sr_factor=None if factor == "off" else factor,
+        sr_factor=sr_factor,
         decisions=decisions,
     )
     return plan, chosen

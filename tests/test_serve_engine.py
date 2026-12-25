@@ -364,7 +364,6 @@ def test_ingest_ask_and_render(tmp_path: Path, clip: Path) -> None:
     vlm = FakeVLM(
         [
             profile_json("normal"),
-            '{"factor": "off", "rationale": "ok"}',
             '{"caption": "a red box"}',
             '{"query_type": "count", "targets": ["car"]}',
             '{"accept": true, "label": "car", "rationale": "a car"}',
@@ -404,7 +403,6 @@ def frames_scanned(
     vlm = FakeVLM(
         [
             profile_json("normal"),
-            '{"factor": "off", "rationale": "ok"}',
             '{"caption": "a red box"}',
             f'{{"query_type": "{query_type}", "targets": ["car"]}}',
             '{"accept": true, "label": "car", "rationale": "a car"}',

@@ -37,7 +37,6 @@ TRACE_KEYS = {
 }
 VIDEO_SCRIPT = [
     profile_json("normal"),
-    '{"factor": "off", "rationale": "ok"}',
     '{"caption": "a red box"}',
     '{"query_type": "count", "targets": ["car"]}',
     '{"accept": true, "label": "car", "rationale": "a car"}',

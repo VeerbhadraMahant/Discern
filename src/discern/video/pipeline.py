@@ -80,8 +80,7 @@ def ingest_video(
 ) -> VideoIngest:
     """Probe and validate, split into shots, and plan SAIR once per shot on its keyframe.
 
-    Super-resolution is decided by `plan_image` but never applied to video (system-design
-    section 12: off by default in video).
+    Super-resolution is never applied to video, so it is not decided either.
     """
     settings = settings or load_settings()
     profile = settings.profile
@@ -112,7 +111,9 @@ def ingest_video(
                 if len(keyframes) == len(wanted):
                     break
         plans = {
-            shot.id: plan_image(vlm, trace, keyframes[shot.id], restorers, settings)[0]
+            shot.id: plan_image(
+                vlm, trace, keyframes[shot.id], restorers, settings, super_resolution=False
+            )[0]
             for shot in shots
         }
         span.decision = f"{len(shots)} shots; restorers: " + ", ".join(
