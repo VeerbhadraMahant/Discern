@@ -29,6 +29,15 @@ yolo-world-v2:
   speed_class: fast
   adapter: discern.models.adapters.yolo_world.YoloWorldAdapter
   vram_gb: 0.6
+yolo26m:
+  # COCO classes only. NMS-free head, so one object can still come out under two vehicle classes.
+  role: detector_road
+  model_id: yolo26m.pt
+  revision: ultralytics/assets v8.4.0
+  license: AGPL-3.0
+  speed_class: fast
+  adapter: discern.models.adapters.yolo26.Yolo26Adapter
+  vram_gb: 0.6
 grounding-dino-base:
   role: detector_accurate
   model_id: IDEA-Research/grounding-dino-base
