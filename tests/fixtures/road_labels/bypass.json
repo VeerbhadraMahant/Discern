@@ -1,0 +1,29 @@
+{
+  "name": "bypass", "clip": "bypass", "t0": 0.0, "t1": 30.2, "width": 1906, "height": 1080,
+  "camera": "moving", "lighting": "dull daylight, headlights on, wet reflective road", "weather": "light rain, overcast",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "near_miss", "t_start": 6.2, "t_end": 7.2, "users": ["camera vehicle", "truck"], "strength": "arguable", "notes": "A black pickup truck passes very close on the right of the braking camera car."},
+    {"kind": "possible_collision", "t_start": 6.6, "t_end": 8.0, "users": ["truck", "motorcycle"], "strength": "clear", "notes": "The pickup runs into the scooter rider in the blue raincoat at about 6.7 s; the fall is hidden behind the pickup and scooter and rider are on the ground when it clears at 7.8 s."},
+    {"kind": "near_miss", "t_start": 6.4, "t_end": 9.6, "users": ["truck", "motorcycle", "car"], "strength": "arguable", "notes": "The approach phases of the two collisions."},
+    {"kind": "possible_collision", "t_start": 8.6, "t_end": 9.6, "users": ["truck", "car"], "strength": "clear", "notes": "The pickup crosses into the oncoming lane and hits a brown SUV at about 9.0 s; the SUV is spun sideways and debris stays on the road."},
+    {"kind": "possible_collision", "t_start": 9.0, "t_end": 10.5, "users": ["truck", "car"], "strength": "arguable", "notes": "The pickup also ends nose to nose with a dark saloon behind the SUV; that contact is hidden."},
+    {"kind": "person_on_road", "t_start": 7.8, "t_end": 18.9, "users": ["person"], "strength": "arguable", "notes": "The fallen rider lies, then sits and stands beside the scooter at the road edge."},
+    {"kind": "person_on_road", "t_start": 20.8, "t_end": 25.6, "users": ["person"], "strength": "clear", "notes": "A person walks on the carriageway next to the damaged saloon."},
+    {"kind": "person_on_road", "t_start": 20.8, "t_end": 26.0, "users": ["person"], "strength": "arguable", "notes": "People standing behind the red cargo tricycle at the right edge."},
+    {"kind": "no_helmet", "t_start": 25.6, "t_end": 28.4, "users": ["motorcycle"], "strength": "clear", "notes": "Right-hand one of two oncoming scooters on the left side: the rider is bareheaded, a passenger with a red hood sits behind."},
+    {"kind": "near_miss", "t_start": 26.5, "t_end": 28.5, "users": ["camera vehicle", "motorcycle"], "strength": "arguable", "notes": "The two scooters pass close on the left while the camera car squeezes through."},
+    {"kind": "near_miss", "t_start": 28.0, "t_end": 30.2, "users": ["camera vehicle", "bus"], "strength": "arguable", "notes": "An oncoming bus passes close in its own lane."}
+  ],
+  "no_event": [[0.0, 6.1], [10.6, 16.2], [17.0, 26.0]],
+  "riders": [
+    {"t": 0.0, "box": [463, 505, 560, 638], "people": 1, "helmets": ["unknown"], "notes": "Raincoat hood hides the head."},
+    {"t": 0.0, "box": [1520, 495, 1710, 780], "people": 1, "helmets": ["yes"], "notes": "White helmet."},
+    {"t": 5.9, "box": [1425, 498, 1560, 730], "people": 1, "helmets": ["yes"], "notes": "The same rider as at 0 s on the right."},
+    {"t": 16.5, "box": [1160, 498, 1245, 648], "people": 1, "helmets": ["unknown"], "notes": "Seen from behind, dark hair or dark helmet."},
+    {"t": 27.2, "box": [510, 478, 605, 692], "people": null, "helmets": ["yes"], "notes": "White helmet; a second, smaller person may sit behind."},
+    {"t": 27.6, "box": [500, 470, 665, 765], "people": 2, "helmets": ["no", "unknown"], "notes": "Bareheaded rider; the passenger wears a red hood."}
+  ],
+  "notes": "Dashcam. A crash scene that is already marked by a warning triangle at the start, and then a second crash happens on camera from 6.6 s. The recording has a cut at about 16.3 s. The camera car stands still from about 7 to 16 s. Wiper crosses the view every few seconds. no_helmet is not labelled completely: the distant riders are too small."
+}

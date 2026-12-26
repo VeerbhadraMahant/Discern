@@ -12,13 +12,10 @@ RESTORER_FOR_SCENE: dict[SceneLabel, str] = {
     "noise": "denoise",
     "low_light": "lowlight",
     "normal": NONE,
-    "underwater": NONE,
 }
 
 
-def restorer_select(
-    vlm: VLM, trace: TraceCollector, profile: SceneProfile, experience: str = ""
-) -> RestorerChoice:
+def restorer_select(vlm: VLM, trace: TraceCollector, profile: SceneProfile) -> RestorerChoice:
     default = RESTORER_FOR_SCENE[profile.scene_label]
     fallback = RestorerChoice(restorer=default, rationale="rule map")
     if default == NONE:
@@ -31,7 +28,7 @@ def restorer_select(
     choice = structured_call(
         vlm,
         load_prompt("restorer_select"),
-        {"profile": profile.model_dump_json(), "default": default, "experience": experience},
+        {"profile": profile.model_dump_json(), "default": default},
         RestorerChoice,
         lambda: fallback,
         trace,

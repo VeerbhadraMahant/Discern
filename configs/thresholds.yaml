@@ -11,18 +11,6 @@ agent:
   default_operating_threshold: 0.25  # detection score floor for a detector without its own tuned threshold
   adjudicate_min_context_px: 96  # adjudication crops are widened to at least this many pixels per side
   adjudicate_min_view_px: 224  # and upscaled so the VLM sees at least this many pixels on the short side
-experience:
-  top_k_profiles: 3
-  harvest_samples_per_dataset: 50
-  confirm_top_configs: 3       # harvest: configurations per image re-scored with full adjudication
-  similarity_weights:          # design choice, not a paper value: profile similarity attribute weights
-    illumination: 1.0
-    visibility: 1.0
-    object_scale: 0.5
-    object_density: 0.5
-  policy_min_count: 10         # design choice, not a paper value: samples per compared option before code decides a node
-  policy_margin: 0.02          # design choice, not a paper value: best mean F1 must beat the runner-up (joint mode: the default configuration) by this much
-  policy_mode: joint           # design choice: node = decide restorer, SR, detectors independently; joint = best whole configuration for the scene
 video:
   min_shot_seconds: 1.0        # shots shorter than this are merged into the previous shot
   cut_threshold: 27.0          # PySceneDetect ContentDetector default
@@ -41,38 +29,10 @@ query:
   direction_ratio: 0.5         # left_of, above, ...: centre offset at least this times the mean box size
   overlap_ratio: 0.1           # overlapping: intersection area over the smaller box area
   region_min_fraction: 0.5     # filter by region: share of a track's frames with its centre in the region
-degrade:                       # [severity 0, severity 1]; severity 0 leaves a frame unchanged
-  fog_beta: [0.0, 3.0]         # transmission t = exp(-beta * depth), depth normalised to 0..1
-  fog_airlight: [0.85, 0.85]   # atmospheric light A as a fraction of full scale
-  low_light_gamma: [1.0, 2.5]
-  low_light_scale: [1.0, 0.3]
-  low_light_peak: [255.0, 25.0]  # shot noise: lower peak is noisier
-  rain_density: [0.0, 0.004]   # streaks per pixel
-  rain_length: [0.04, 0.12]    # fraction of frame height
-  rain_brightness: [0.0, 0.6]
-  rain_angle_degrees: 10.0     # tilt from vertical
-  rain_fall_fraction: 0.08     # per-frame streak fall as a fraction of frame height
-  noise_sigma: [0.0, 30.0]     # gaussian, 8-bit levels
-  noise_peak: [255.0, 40.0]    # poisson: lower peak is noisier
-# Gate (system-design 10.3). Thresholds sit just below (above, for maximums) the measured
-# 2026-10-04 baseline of the 24 synthetic clips; the per-key comments give the measured values.
-eval_gate:
-  experiment: m8-gate          # MLflow experiment the gate reads (latest finished run)
-  tolerance: 0.05              # relative slack on every threshold
-  minimums:                    # higher is better; set from the 2026-10-04 baseline (24 synthetic clips)
-                               # (temporal_iou is not gated: the synthetic clips have no temporal ground truth)
-    count_accuracy: 0.13       # measured 0.136
-    box_f1: 0.55               # measured 0.567
-    verifier_pass_rate: 0.95   # measured 0.962
-  maximums:                    # lower is better; same baseline
-    count_mae: 2.9             # measured 2.777
-    gpu_seconds_per_video_second: 24.0  # measured 22.1
 serve:
   ttl_seconds: 3600            # session directories (uploads, traces) are deleted this long after last use
   max_upload_mb: 50            # largest accepted upload
   max_pixels: 50000000         # largest accepted image (width x height), checked before decoding
-  memory_dir: data/memory      # holds memory-<version>.json and the pointer file that pins the live version
-  memory_pointer: pinned.json  # file name of the pointer inside memory_dir
   max_queries_per_session: 20  # questions per uploaded video
   cleanup_interval_seconds: 300  # expired sessions are swept this often
   gpu_seconds:                 # PLACEHOLDERS: ZeroGPU duration per call, to be set from measured timings
@@ -81,8 +41,6 @@ serve:
     ingest: 120
     index: 120
     ask: 120
-monitor:
-  drift_similarity: 0.8        # an upload drifts when its best profile similarity to the memory is below this
 road:                          # road safety analysis (docs/road-safety.md); design choices, tuned on data/road
   detection_score: 0.25        # road-user detector operating point, set from the labelled BDD100K tuning split
   min_track_seconds: 0.5       # shorter tracks are flicker: not counted and never raise an event
