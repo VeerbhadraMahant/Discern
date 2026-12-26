@@ -22,6 +22,11 @@ SUPERVISION_FPS_REFERENCE = 30  # lost_track_buffer is expressed in frames at th
 # ByteTrack links a box when 1 - IoU x score is at most this. Its default, 0.8, asks a detection
 # scoring 0.3 for an IoU of 0.67, which fast or small road users miss at 10 frames per second.
 MATCH_COST = 0.9
+# Re-identification: how far from the expected place, in mean box sizes, a track may reappear.
+# Looks alone do not tell road users apart: without this, 205 tracks of a busy junction became 80.
+REID_MAX_DISTANCE = 0.5
+SPEED_FRAMES = 6  # sampled frames at the end of a track that give its last speed
+EMBED_BATCH = 64
 
 
 def _best_first(crops: Sequence[TrackCrop]) -> list[TrackCrop]:
@@ -149,41 +154,75 @@ class BoxInterpolator:
         return Box(x1, y1, x2, y2)
 
 
-def _track_embedding(embeddings: npt.NDArray[np.float32]) -> npt.NDArray[np.float64]:
+def _mean_embedding(embeddings: npt.NDArray[np.floating]) -> npt.NDArray[np.float64]:
     mean = embeddings.astype(np.float64).mean(axis=0)
     norm = float(np.linalg.norm(mean))
     return np.asarray(mean / norm if norm > 0 else mean)
+
+
+def track_embeddings(
+    tracks: Sequence[Track], embedder: Embedder
+) -> list[npt.NDArray[np.float64]]:
+    """One unit vector per track: the mean over its best crops. Every track needs a crop."""
+    crops = [c.image for t in tracks for c in t.best_crops]
+    embedded = [
+        embedder.embed_images(crops[i : i + EMBED_BATCH])
+        for i in range(0, len(crops), EMBED_BATCH)
+    ]
+    ends = np.cumsum([len(t.best_crops) for t in tracks])[:-1]
+    return [_mean_embedding(e) for e in np.split(np.concatenate(embedded), ends)] if crops else []
+
+
+def _centre(box: Box) -> npt.NDArray[np.float64]:
+    return np.array([box.x1 + box.x2, box.y1 + box.y2]) / 2
+
+
+def _reappears(lost: Track, found: Track) -> bool:
+    """Whether `found` starts where `lost` ended, or where its last speed would have taken it."""
+    last = sorted(lost.frames)[-SPEED_FRAMES:]
+    end, start = lost.frames[last[-1]], found.frames[min(found.frames)]
+    offset = _centre(start) - _centre(end)
+    seconds = lost.timestamps[last[-1]] - lost.timestamps[last[0]]
+    travelled = np.zeros(2)
+    if seconds > 0:
+        speed = (_centre(end) - _centre(lost.frames[last[0]])) / seconds
+        travelled = speed * (found.t_start - lost.t_end)
+    distance = min(np.linalg.norm(offset), np.linalg.norm(offset - travelled))
+    size = (end.width + end.height + start.width + start.height) / 4
+    return bool(distance <= REID_MAX_DISTANCE * size)
 
 
 def merge_tracks(
     tracks: Sequence[Track], embedder: Embedder, thresholds: VideoThresholds
 ) -> list[Track]:
     """Merge a track into an earlier one when the labels match, the gap between them is at most
-    `reid_max_gap_seconds`, they do not overlap in time, and the cosine similarity of their
-    mean crop embeddings is at least `reid_cosine`. The best earlier candidate wins."""
-    ordered = sorted(tracks, key=lambda t: t.t_start)
-    if len(ordered) < 2:
-        return list(ordered)
-    crops = [c.image for t in ordered for c in t.best_crops]
-    all_embeddings = embedder.embed_images(crops)
+    `reid_max_gap_seconds`, they do not overlap in time, it reappears where the earlier one was
+    heading, and the cosine similarity of their mean crop embeddings is at least `reid_cosine`.
+    The best earlier candidate wins."""
     chains: list[Track] = []
-    chain_embeddings: list[npt.NDArray[np.float64]] = []
-    offset = 0
-    for track in ordered:
-        n = len(track.best_crops)
-        emb = _track_embedding(all_embeddings[offset : offset + n])
-        offset += n
-        best, best_cos = -1, thresholds.reid_cosine
-        for i, chain in enumerate(chains):
-            gap = track.t_start - chain.t_end
-            if chain.label != track.label or gap <= 0 or gap > thresholds.reid_max_gap_seconds:
-                continue
-            cos = float(np.dot(chain_embeddings[i], emb))
-            if cos >= best_cos:
-                best, best_cos = i, cos
-        if best < 0:
+    ends: list[float] = []  # t_end of each chain
+    embeddings: dict[int, npt.NDArray[np.float64]] = {}  # chain index -> embedding, when needed
+    for track in sorted(tracks, key=lambda t: t.t_start):
+        start = track.t_start
+        candidates = [
+            i
+            for i, chain in enumerate(chains)
+            if chain.label == track.label
+            and 0 < start - ends[i] <= thresholds.reid_max_gap_seconds
+            and _reappears(chain, track)
+        ]
+        if not candidates:
             chains.append(track)
-            chain_embeddings.append(emb)
+            ends.append(track.t_end)
+            continue
+        missing = [i for i in candidates if i not in embeddings]
+        emb, *others = track_embeddings([track, *(chains[i] for i in missing)], embedder)
+        embeddings.update(zip(missing, others, strict=True))
+        best = max(candidates, key=lambda i: float(np.dot(embeddings[i], emb)))
+        if float(np.dot(embeddings[best], emb)) < thresholds.reid_cosine:
+            embeddings[len(chains)] = emb
+            chains.append(track)
+            ends.append(track.t_end)
             continue
         head = chains[best]
         chains[best] = head.model_copy(
@@ -194,5 +233,6 @@ def merge_tracks(
                 "best_crops": _best_first([*head.best_crops, *track.best_crops]),
             }
         )
-        chain_embeddings[best] = _track_embedding(np.stack([chain_embeddings[best], emb]))
+        ends[best] = track.t_end
+        embeddings[best] = _mean_embedding(np.stack([embeddings[best], emb]))
     return chains
