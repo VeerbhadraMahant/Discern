@@ -115,7 +115,7 @@ def upright_rgb(frame: av.video.frame.VideoFrame, size: tuple[int, int]) -> Imag
     turns = _quarter_turns(frame)
     width, height = size if turns % 2 == 0 else size[::-1]
     rgb = frame.reformat(width=width, height=height, format="rgb24").to_ndarray()
-    return np.ascontiguousarray(np.rot90(rgb, turns)) if turns else rgb
+    return np.ascontiguousarray(np.rot90(rgb, turns), np.uint8)
 
 
 def _read_image(path: Path, max_long_side: int) -> SampledFrame:
