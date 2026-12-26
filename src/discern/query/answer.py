@@ -150,6 +150,10 @@ def safety_answer(facts: Facts) -> str:
     return " ".join(lines)
 
 
+def _nothing_found(facts: Facts) -> bool:
+    return facts.query_type in ("count", "locate", "temporal") and not facts.count
+
+
 def template_answer(facts: Facts, context: str = "") -> str:
     """Deterministic answer from Facts alone. Contains only numbers that Facts holds."""
     if facts.query_type == "safety":
@@ -170,6 +174,8 @@ def template_answer(facts: Facts, context: str = "") -> str:
             for p in facts.pairs
         )
         return f"Found {len(facts.pairs)} pair(s) where {facts.relation}: {pairs}."
+    if _nothing_found(facts):
+        return f"No {targets} were found."
     if facts.query_type == "count":
         text = f"I counted {facts.count} {targets}"
         text += f": {_kinds(facts)}." if facts.kinds else "."
@@ -179,8 +185,6 @@ def template_answer(facts: Facts, context: str = "") -> str:
         if facts.compared:
             text += " Counts: " + ", ".join(f"{k} has {v}" for k, v in facts.compared.items()) + "."
         return text + (f" {seen}." if seen else "")
-    if not facts.tracks:  # locate, temporal
-        return f"No {targets} were found."
     return f"Found {facts.count} {targets}: {seen}."
 
 
@@ -272,7 +276,8 @@ def compose_answer(
     Ungrounded answers carry `UNGROUNDED_LABEL`."""
     settings = settings or load_settings()
     template = template_answer(facts, context)
-    if facts.query_type == "safety":
+    # a detector can miss things: "none were found" must not be rephrased as "there are none"
+    if facts.query_type == "safety" or _nothing_found(facts):
         return template
     text = structured_call(
         vlm,

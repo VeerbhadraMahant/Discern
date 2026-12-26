@@ -71,6 +71,13 @@ def test_an_empty_answer_names_what_was_asked_for() -> None:
     assert verify("One person with a hat was found.", facts, TOLERANCE) != []
 
 
+@pytest.mark.parametrize("kind", ["count", "locate", "temporal"])
+def test_nothing_found_is_never_told_as_nothing_there(kind: str) -> None:
+    facts = Facts(query_type=kind, targets=["traffic light"], count=0)  # type: ignore[arg-type]
+    vlm = FakeVLM([answer("There is no traffic light.")])
+    assert compose(vlm, facts, TraceCollector()) == "No traffic lights were found."
+
+
 # ---- number and timestamp extraction ----------------------------------------------------------
 
 

@@ -76,8 +76,7 @@ export function Player({
             {...media}
             ref={video}
             src={report.media_url}
-            poster={report.poster_url ?? undefined}
-            preload="auto"
+            preload="auto" // no poster: it is a later picture, and the boxes on top are those of 0:00
             muted
             playsInline
             loop={autoPlay}

@@ -82,12 +82,13 @@ describe("samples", () => {
 
   it("opens a recorded report with no backend, with its media resolved next to it", async () => {
     SAMPLES.push(info);
-    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(sample())));
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ...sample(), poster_url: "middle.jpg" })));
     location.hash = "#/sample/bypass";
     start(async () => Promise.reject(networkError()));
     expect(await screen.findByRole("heading", { level: 1, name: /2 moments flagged/ })).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/samples/bypass/report.json");
     expect(screen.getByLabelText("The analysed clip")).toHaveAttribute("src", `${location.origin}/samples/bypass/clip.mp4`);
+    expect(screen.getByLabelText("The analysed clip")).not.toHaveAttribute("poster"); // boxes of 0:00 would be drawn on it
   });
   it("says when a sample does not exist", async () => {
     location.hash = "#/sample/nothing";

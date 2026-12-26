@@ -520,12 +520,10 @@ def test_nothing_is_reported_absent_when_no_search_model_loads(tmp_path: Path, c
 def test_the_road_detector_takes_no_part_in_open_questions(
     tmp_path: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    engine, sid = ready(
-        tmp_path, clip, '{"query_type": "count", "targets": ["dog"]}', '{"answer": "No dogs."}'
-    )
+    engine, sid = ready(tmp_path, clip, '{"query_type": "count", "targets": ["dog"]}')
     assert SETTINGS.profile.models["detector_road"] not in engine.detectors
     monkeypatch.setattr(RoadDetector, "detect", lambda *a: pytest.fail("used for a question"))
-    assert engine.ask(sid, "How many dogs are there?").text == "No dogs."
+    assert engine.ask(sid, "How many dogs are there?").text == "No dogs were found."
 
 
 def test_the_index_is_built_by_the_first_question_that_needs_it(

@@ -16,7 +16,7 @@ export class DiscernError extends Error {
 /** The backend sends one human readable sentence; its wording decides which recovery we can offer. */
 const PATTERNS: [RegExp, DiscernErrorKind, string][] = [
   [/session .*expired|unknown session/i, "expired", "Open the clip again to analyse it in a new session."],
-  [/quota/i, "quota", "It renews within a day. Until then the samples stay open, and so do questions about the flags in your report. Signing in on the analyser's own page on Hugging Face gives you more."],
+  [/quota/i, "quota", "It renews within a day, and signing in on the analyser's own page on Hugging Face gives you more. Questions about the flags in a report you already have need none."],
   [/exceeds|too (large|long|big)|at most|longer than|limit/i, "too_large", "Trim the clip to the seconds you care about, or export it at a lower resolution, then open it again."],
   [/could not be (read|opened|decoded)|can(not|'t) (be )?(read|open|decode)|unsupported|corrupt|not (a|an) (valid )?(image|video)/i, "unreadable", "Export the clip as an MP4 (H.264) or a JPEG and open it again."],
 ];

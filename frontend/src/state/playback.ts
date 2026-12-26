@@ -52,7 +52,7 @@ export class Playback {
       if (this.wanted !== null && Math.abs(this.wanted - video.currentTime) > 0.01) video.currentTime = this.wanted;
       else {
         this.wanted = null;
-        if (!perFrame) this.shown(video.currentTime);
+        this.shown(video.currentTime); // after quick seeks the last frame may come without a callback
       }
     };
     video.addEventListener("play", onPlay);
