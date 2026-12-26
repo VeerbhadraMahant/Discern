@@ -22,9 +22,7 @@ import numpy as np
 from PIL import Image as PILImage
 from PIL import ImageFilter
 
-from discern.config.settings import load_settings
 from discern.eval.datasets import DATA_DIR
-from discern.eval.degrade import low_light
 from discern.eval.metrics import Counts, match_image
 from discern.eval.types import GroundTruthBox
 from discern.models.roles import Detection
@@ -34,7 +32,7 @@ from discern.vision.boxes import Box, clip, expand, iou, scale
 LABELS = {"With Helmet": "helmet", "Without Helmet": "no_helmet"}
 FOLDERS = {"train": "train", "valid": "val", "test": "test"}
 SAME_PICTURE_BITS = 20  # of 256 dHash bits
-RIDER_HEADS = 5.0  # a seated rider's box is about five head boxes tall and three wide
+RIDER_HEADS = 4.5  # rider box over head box height, median 4.4 on 427 riders found by yolo26m
 TRAIN_HEIGHTS = (35, 120)  # rider height in px of the degraded training copies
 TEST_HEIGHTS = (None, 100, 60, 40)  # None: as photographed
 SCORES = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8)
@@ -43,11 +41,14 @@ IMAGE_SIZE = 320
 Crop = tuple[PILImage.Image, list[GroundTruthBox], float]  # picture, heads, rider height in px
 
 
-def read_heads(xml: Path) -> list[GroundTruthBox]:
+def read_heads(xml: Path, size: tuple[int, int]) -> list[GroundTruthBox]:
+    """The labelled heads; none for the few files whose boxes lie outside the picture."""
     heads = []
     for obj in ET.parse(xml).getroot().iter("object"):
         x1, y1, x2, y2 = (float(obj.findtext(f"bndbox/{k}", "")) for k in
                           ("xmin", "ymin", "xmax", "ymax"))
+        if x2 > size[0] + 1 or y2 > size[1] + 1:
+            return []
         label = LABELS[obj.findtext("name", "")]
         heads.append(GroundTruthBox(box=Box(x1, y1, x2, y2), label=label))
     return heads
@@ -95,15 +96,15 @@ def shrink(crop: Crop, rider_height: float) -> Crop:
 
 
 def road_camera_copy(crop: Crop, rng: random.Random) -> Crop:
+    """A small, slightly blurred copy, darkened with the shot noise that comes with little light."""
     picture, heads, height = shrink(crop, rng.uniform(*TRAIN_HEIGHTS))
     picture = picture.filter(ImageFilter.GaussianBlur(rng.uniform(0.0, 1.0)))
-    dark = low_light(
-        np.asarray(picture),
-        rng.uniform(0.0, 0.7),
-        load_settings("local_lite").thresholds.degrade,
-        np.random.default_rng(rng.randrange(1 << 30)),
-    )
-    return PILImage.fromarray(dark), heads, height
+    dark = rng.uniform(0.0, 1.0)
+    light = (1 - 0.5 * dark) * (np.asarray(picture) / 255.0) ** (1 + dark)
+    photons = 255 - 160 * dark
+    noisy = np.random.default_rng(rng.randrange(1 << 30)).poisson(light * photons) / photons
+    pixels = np.clip(noisy * 255, 0, 255).astype(np.uint8)
+    return PILImage.fromarray(pixels), heads, height
 
 
 def write_yolo(crops: list[Crop], out: Path, split: str) -> None:
@@ -165,8 +166,10 @@ def main() -> None:
     for split, found in pictures.items():
         kept = [pair for pair, ok in zip(found, keep[split], strict=True) if ok]
         crops[split] = [
-            crop for file, picture in kept for crop in rider_crops(
-                picture, read_heads(data / "helmet_voc" / "annotations" / f"{file.stem}.xml"))
+            crop
+            for file, picture in kept
+            for crop in rider_crops(picture, read_heads(
+                data / "helmet_voc" / "annotations" / f"{file.stem}.xml", picture.size))
         ]
         print(f"{split}: {len(kept)} of {len(found)} pictures kept, {len(crops[split])} heads")
 
@@ -182,7 +185,7 @@ def main() -> None:
     )
     # amp and plots stay off: both make Ultralytics download files.
     YOLO(args.base).train(
-        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=16, workers=2, seed=0,
+        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=8, workers=1, seed=0,
         amp=False, plots=False, project=out.resolve(), name="run", verbose=False,
     )
     best = out / "run" / "weights" / "best.pt"

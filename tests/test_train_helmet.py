@@ -39,4 +39,4 @@ def test_rider_crop_and_shrink_keep_boxes_on_the_head() -> None:
     box = heads[0].box
     centre = (round((box.x1 + box.x2) / 2), round((box.y1 + box.y2) / 2))
     assert small.getpixel(centre)[0] > 200
-    assert box.height == pytest.approx(10)
+    assert box.height == pytest.approx(50 / train_helmet.RIDER_HEADS)
