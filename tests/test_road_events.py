@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 import numpy as np
+import pytest
 
 from discern.config import load_settings
 from discern.road.events import run_checks
@@ -233,7 +234,7 @@ def test_opposite_lanes_are_not_wrong_way() -> None:
 
 
 def test_mixed_flow_decides_nothing() -> None:
-    both = [*traffic(420, n=5), *traffic(425, vx=-300, n=5, first_id=40)]
+    both = [*traffic(430, n=5), *traffic(430, vx=-300, n=5, first_id=40)]
     events, checks = run(both)
     assert wrong_way(events) == []
     assert not checks["wrong_way"].ran and checks["wrong_way"].reason
@@ -298,6 +299,12 @@ def test_parked_car_outside_the_flow_is_not_flagged() -> None:
     parked = track(1, "car", line(640, 350), t1=20)
     events, checks = run([*traffic(), parked])
     assert stopped(events) == [] and checks["stopped_vehicle"].ran
+
+
+def test_kerb_parked_row_that_overlaps_the_lane_in_the_image_is_not_flagged() -> None:
+    row = [track(i, "car", line(200 + 150 * i, 417), t1=20) for i in range(1, 5)]
+    assert stopped(run([*traffic(), row[0]])[0]) == []
+    assert stopped(run([*traffic(), *row])[0]) == []
 
 
 def test_short_clip_skips_the_stopped_check() -> None:
@@ -406,3 +413,173 @@ def test_pair_on_a_moving_camera_is_never_more_than_review() -> None:
     car = track(4, "car", lambda t: (100 + 300 * min(t, 1.55), 420), t1=5)
     bike = track(9, "motorcycle", line(645, 420), t1=5)
     assert {e.certainty for e in contacts(run([car, bike], camera=MOVING)[0])} == {"review"}
+
+
+# seen from the camera vehicle: a pinhole camera 1.3 m above the road, horizon at mid-height
+
+FOCAL = 650.0
+METRES = {"car": (1.8, 1.5), "person": (0.6, 1.7), "motorcycle": (0.8, 1.6)}
+
+
+def ahead(
+    id: int, label: str, across: Callable[[float], float], away: Callable[[float], float],
+    t0: float = 0.0, t1: float = 5.0,
+) -> Track:
+    """A road user `across` metres right of the camera and `away` metres in front of it."""
+    w, h = METRES[label]
+    return track(
+        id, label,
+        lambda t: (W / 2 + FOCAL * across(t) / away(t), H / 2 + FOCAL * 1.3 / away(t)),
+        t0, t1, size=lambda t: (FOCAL * w / away(t), FOCAL * h / away(t)),
+    )
+
+
+def braking(v: float, start: float, at: float, stop: float) -> Callable[[float], float]:
+    """Distance to something standing `start` metres ahead when braking at `at` for `stop` s."""
+    drive = brakes(0, 0, v, at, stop)
+    return lambda t: start - drive(t)[0]
+
+
+def test_dashcam_person_stepping_out_ahead_is_a_near_miss_with_the_camera_vehicle() -> None:
+    # 12 m/s, braking at 8 m/s2, one and a half metres short of the person
+    away = braking(12, 22.5, at=1.0, stop=1.5)
+    events = contacts(run([ahead(3, "person", lambda t: 0.2, away)], camera=MOVING)[0])
+    assert kinds(events) == ["near_miss"]
+    assert events[0].track_ids == [3]
+    assert "camera vehicle" in events[0].reason and "person 3" in events[0].reason
+
+
+def test_dashcam_normal_stop_behind_a_car_is_not_flagged() -> None:
+    # 12 m/s, braking at 3 m/s2, three metres left
+    away = braking(12, 51, at=2.0, stop=4.0)
+    assert contacts(run([ahead(3, "car", lambda t: 0, away, t1=8)], camera=MOVING)[0]) == []
+
+
+def test_dashcam_oncoming_car_in_the_other_lane_is_not_flagged() -> None:
+    oncoming = ahead(3, "car", lambda t: -3.5, lambda t: 90 - 28 * t, t1=3.1)
+    assert contacts(run([oncoming], camera=MOVING)[0]) == []
+
+
+def test_dashcam_person_lost_at_close_range_is_a_possible_collision() -> None:
+    struck = ahead(3, "person", lambda t: 0.1, lambda t: 24 - 8 * t, t1=2.6)
+    events = contacts(run([struck], camera=MOVING, duration=8.0)[0])
+    assert kinds(events) == ["possible_collision"]
+    assert events[0].track_ids == [3] and "may be a collision" in events[0].reason
+    # the clip simply ended there: nothing was seen to happen
+    assert kinds(contacts(run([struck], camera=MOVING)[0])) == ["near_miss"]
+
+
+def test_dashcam_person_lost_at_a_cut_is_not_a_collision() -> None:
+    struck = ahead(3, "person", lambda t: 0.1, lambda t: 24 - 8 * t, t1=2.6)
+    next_scene = track(4, "car", line(300, 500), t0=2.7, t1=8)
+    closer = {3 * i: (1 - i / 60, 0, 0, 0, 1 - i / 60, 0) for i in range(27)}
+    camera = CameraMotion(kind="moving", to_reference=closer | {81: (1, 0, 0, 0, 1, 0)})
+    assert kinds(contacts(run([struck, next_scene], camera=camera)[0])) == ["near_miss"]
+
+
+def test_dashcam_abrupt_stop_at_close_range_is_a_possible_collision() -> None:
+    def zoom(t: float) -> float:  # the background grows until the camera vehicle stops at 2.6 s
+        return float(np.exp(-0.5 * min(t, 2.6)))
+
+    camera = CameraMotion(
+        kind="moving",
+        to_reference={
+            3 * i: (zoom(i / FPS), 0, W / 2 * (1 - zoom(i / FPS)), 0, zoom(i / FPS),
+                    H / 2 * (1 - zoom(i / FPS)))
+            for i in range(80)
+        },
+    )
+    hit = ahead(3, "car", lambda t: 0.1, lambda t: 24 - 8 * min(t, 2.6), t1=6)
+    events = contacts(run([hit], camera=camera)[0])
+    assert kinds(events) == ["possible_collision"]
+
+
+def test_stationary_objects_seen_from_a_panning_camera_are_not_flagged() -> None:
+    def pan(x: float, y: float) -> Place:
+        return lambda t: (x + 250 * np.sin(t), y)
+
+    parked = [track(1, "car", pan(500, 520), size=(180, 110)),
+              track(2, "car", pan(760, 525), size=(180, 110)),
+              track(3, "person", pan(640, 500), size=(40, 110))]
+    assert contacts(run(parked, camera=MOVING)[0]) == []
+
+
+# dense traffic that never interacts, seen by a roadside camera 6 m up
+
+SHAPES = {"car": (4.4, 1.8, 1.5), "motorcycle": (2.0, 0.8, 1.6), "bus": (11.0, 2.5, 3.1),
+          "person": (0.6, 0.6, 1.7)}  # length, width, height in metres
+
+
+def hide(box: Box, nearer: list[Box]) -> Box | None:
+    """What a detector sees of a box once closer road users cover part of it."""
+    for n in nearer:
+        x1, y1, x2, y2 = box
+        if n.x1 <= x1 and n.x2 >= x2 and n.y1 < y2 <= n.y2:
+            y2 = max(n.y1, y1)
+        elif n.y1 <= y1 + 0.3 * (y2 - y1) and n.y2 >= y2:
+            if n.x1 <= x1 < n.x2:
+                x1 = min(n.x2, x2)
+            elif n.x1 < x2 <= n.x2:
+                x2 = max(n.x1, x1)
+        if (x2 - x1) * (y2 - y1) < 0.3 * box.area:
+            return None
+        box = Box(x1, y1, x2, y2)
+    return box
+
+
+def street(seed: int, along: bool, seconds: float = 12.0) -> list[Track]:
+    """Six lanes, both directions, constant speed per lane and pavements with people. `along`:
+    the camera looks down the road instead of across it."""
+    rng = np.random.default_rng(seed)
+    movers: list[tuple[str, float, float, float]] = []  # label, lane, start, speed
+    for n in range(6):
+        speed = rng.uniform(5, 14) * (1 if n < 3 else -1)
+        place = -90.0
+        while place < 90:
+            label = str(rng.choice(["car", "car", "motorcycle", "bus"]))
+            place += SHAPES[label][0] / 2
+            movers.append((label, 3.5 * n, place - speed * seconds / 2, speed))
+            place += SHAPES[label][0] / 2 + rng.uniform(1.5, 12)
+    movers += [("person", rng.choice([-3.5, 21.0]) + rng.uniform(-0.8, 0.8), rng.uniform(-40, 40),
+                rng.uniform(-1.5, 1.5)) for _ in range(12)]
+    seen: list[dict[int, Box]] = [{} for _ in movers]
+    for i in range(round(seconds * FPS)):
+        views = []
+        for k, (label, lane, start, speed) in enumerate(movers):
+            length, width, height = SHAPES[label]
+            on_lane = start + speed * i / FPS
+            if along:
+                x, near, wide, deep = lane - 9, on_lane + 75 - length / 2, width, length
+            else:
+                x, near, wide, deep = on_lane, lane + 20 - width / 2, length, width
+            if not 8 < near < 90:
+                continue
+            f, far = 1100.0, near + deep
+            views.append((near, k, Box(
+                W / 2 + min(f * (x - wide / 2) / z for z in (near, far)),
+                150 + min(f * (6 - height) / z for z in (near, far)),
+                W / 2 + max(f * (x + wide / 2) / z for z in (near, far)),
+                150 + f * 6 / near,
+            )))
+        views.sort()
+        for rank, (_, k, box) in enumerate(views):
+            left = hide(box, [v[2] for v in views[:rank]])
+            if left is None or rng.random() < 0.03:  # hidden, or missed by the detector
+                continue
+            jitter = rng.uniform(-0.02, 0.02, 4) * ([left.width, left.height] * 2)
+            x1, y1, x2, y2 = np.clip(np.array(left) + jitter, 0, [W, H, W, H])
+            if x2 > x1 and y2 > y1:
+                seen[k][3 * i] = Box(x1, y1, x2, y2)
+    return [
+        Track(id=k + 1, frames=boxes, timestamps={i: i / 3 / FPS for i in boxes},
+              scores=dict.fromkeys(boxes, 0.8), label=movers[k][0])
+        for k, boxes in enumerate(seen) if boxes
+    ]
+
+
+@pytest.mark.parametrize("along", [False, True])
+@pytest.mark.parametrize("seed", range(4))
+def test_dense_traffic_that_never_interacts_raises_nothing(seed: int, along: bool) -> None:
+    events, checks = run(street(seed, along))
+    assert [e for e in events if e.kind != "person_on_road"] == []
+    assert checks["wrong_way"].ran

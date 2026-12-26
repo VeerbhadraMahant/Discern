@@ -18,6 +18,7 @@ SMOOTH_SECONDS = 0.5  # centred line fit: long enough to beat box jitter, short 
 SIZE_SECONDS = 2.0  # sizes change slowly, so a long median hides brief occlusion
 BORDER = 0.005  # a box within this fraction of the frame edge is cut off and its motion is not real
 MIN_HEIGHT = 0.03  # of the frame height: jitter dominates the motion of anything smaller
+RESHAPE = 0.5  # per second: width and height drifting apart faster than this means an occluder
 CORE = 0.7  # central part of a footprint; box corners often lie beside the road user, not under it
 GRID_COLUMNS = 64
 ROAD_MIN_VEHICLES = 2  # one vehicle alone may have driven over a pavement
@@ -27,18 +28,22 @@ FLOW_AGREEMENT = 0.9  # length of the mean unit direction: below this the traffi
 @dataclass(frozen=True, eq=False)
 class Path:
     """A track's untruncated samples. `box`, `vel` and `size` are stabilised pixels (reference
-    frame; on a moving camera at the scale of the current frame), `seen` is the smoothed box in
-    frame pixels and `growth` its relative growth per second."""
+    frame; on a moving camera at the scale of the current frame) and `growth` is their relative
+    growth per second. `seen` is the smoothed box in frame pixels and `looming` its growth.
+    `intact` marks the samples whose box kept its shape: elsewhere something covers or uncovers
+    the road user and the motion of the box is not theirs."""
 
     id: int
     label: str
     frame: Ints
     t: Floats
     seen: Floats
-    growth: Floats
+    looming: Floats
     box: Floats
     vel: Floats
     size: Floats
+    growth: Floats
+    intact: Bools
 
     @property
     def speed(self) -> Floats:
@@ -71,11 +76,12 @@ def build_path(track: Track, camera: CameraMotion, frame_size: tuple[int, int]) 
         box, rate = box / zoom[:, None], rate / zoom[:, None]
     # An occluder hides one side of a road user, which moves only the edge it covers. Real motion
     # moves both edges, so the smaller agreeing one is what is certain.
-    vel = np.stack([_agree(rate[:, 0], rate[:, 2]), _agree(rate[:, 1], rate[:, 3])], axis=1)
+    vel = np.stack([agreed(rate[:, 0], rate[:, 2]), agreed(rate[:, 1], rate[:, 3])], axis=1)
     sizes = np.sqrt((box[:, 2] - box[:, 0]) * (box[:, 3] - box[:, 1]))
     lo, hi, _ = _window(t, SIZE_SECONDS)
-    tall = (seen_rate[:, 3] - seen_rate[:, 1]) / (seen[:, 3] - seen[:, 1])
-    wide = (seen_rate[:, 2] - seen_rate[:, 0]) / (seen[:, 2] - seen[:, 0])
+    walks = track.label == "person"
+    looming_wide, looming_tall = _growth(seen, seen_rate)
+    wide, tall = _growth(box, rate)
     return Path(
         id=track.id,
         label=track.label,
@@ -83,14 +89,23 @@ def build_path(track: Track, camera: CameraMotion, frame_size: tuple[int, int]) 
         t=t,
         seen=seen,
         # a walking person's width swings with every step
-        growth=tall if track.label == "person" else np.minimum(tall, wide),
+        looming=looming_tall if walks else np.minimum(looming_tall, looming_wide),
         box=box,
         vel=vel,
         size=np.array([np.median(sizes[a:b]) for a, b in zip(lo, hi, strict=True)]),
+        growth=tall if walks else agreed(tall, wide),
+        intact=np.abs(wide - tall) <= RESHAPE if not walks else np.ones(len(t), dtype=bool),
     )
 
 
-def _agree(a: Floats, b: Floats) -> Floats:
+def _growth(box: Floats, rate: Floats) -> tuple[Floats, Floats]:
+    """Relative growth per second of the width and of the height."""
+    wide, tall = ((rate[:, k + 2] - rate[:, k]) / (box[:, k + 2] - box[:, k]) for k in (0, 1))
+    return wide, tall
+
+
+def agreed(a: Floats, b: Floats) -> Floats:
+    """The part of two rates that both share: the smaller one, or 0 if their signs differ."""
     smaller = np.where(np.abs(a) < np.abs(b), a, b)
     return np.where(a * b > 0, smaller, 0.0)
 
