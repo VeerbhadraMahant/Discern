@@ -5,10 +5,14 @@ from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 
 from discern.models.roles import Detector, Embedder
-from discern.road.detect import detect_road_users, relabel_auto_rickshaws
+from discern.road.detect import (
+    detect_road_users,
+    relabel_auto_rickshaws,
+    without_own_vehicle,
+)
 from discern.road.events import run_checks
 from discern.road.motion import CameraMotionEstimator
-from discern.road.riders import TWO_WHEELERS, View, find_riders, judge_helmets, rider_view
+from discern.road.riders import View, find_riders, judge_helmets, rider_view
 from discern.road.schemas import CameraMotion, Check, Rider, SafetyEvent, SafetyReport
 from discern.trace import TraceCollector
 from discern.video.io import NATIVE_SIZE, is_image, iter_sampled_frames, working_size
@@ -23,7 +27,6 @@ CLEAR_POOL = 3 * VIEWS_PER_RIDER  # they are spread over this many of the larges
 STILL_SECONDS = (0.0, 0.25, 0.5, 0.75, 1.0)  # see `_held`
 RIDER_CHECKS = frozenset({"no_helmet", "overloaded_two_wheeler"})  # they need no motion
 NEEDS_VIDEO = "This check needs a video: one image shows no movement."
-NO_RIDER_MATCHED = "Two-wheelers were seen, but nobody could be made out riding them."
 NO_HELMET_MODEL = "The helmet model is not installed, so helmets could not be checked."
 
 
@@ -122,6 +125,8 @@ def _track(
                 motion.new_shot()
             shot_id = shot.id
             found = detect_road_users(detector, frame.image, thresholds.road.detection_score)
+            if not is_image(ingest.path):  # a photo may well be filled by one car
+                found = without_own_vehicle(found, frame.image)
             motion.update(frame, [d.box for d in found])
             builder.update(frame, found)
             frames += 1
@@ -168,8 +173,6 @@ def analyse(
         )
         if helmet_classifier is None and riders:
             checks = _not_run(checks, {"no_helmet"}, NO_HELMET_MODEL)
-        if not riders and any(t.label in TWO_WHEELERS for t in seen):
-            checks = _not_run(checks, RIDER_CHECKS, NO_RIDER_MATCHED)
         if image:
             events, checks = _still_results(events, checks)
             riders = [r.model_copy(update={"frames_seen": 1, "t_best": 0.0}) for r in riders]

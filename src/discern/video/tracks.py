@@ -138,22 +138,6 @@ class TrackBuilder:
         ]
 
 
-class BoxInterpolator:
-    """Linear box interpolation between a track's sampled frames, for rendering."""
-
-    def __init__(self, track: Track) -> None:
-        indices = sorted(track.frames, key=lambda i: track.timestamps[i])
-        self._times = np.array([track.timestamps[i] for i in indices])
-        self._boxes = np.array([tuple(track.frames[i]) for i in indices])
-
-    def __call__(self, t: float) -> Box | None:
-        """The box at time t, or None outside the track's observed time span."""
-        if t < self._times[0] - 1e-9 or t > self._times[-1] + 1e-9:
-            return None
-        x1, y1, x2, y2 = (float(np.interp(t, self._times, self._boxes[:, k])) for k in range(4))
-        return Box(x1, y1, x2, y2)
-
-
 def _mean_embedding(embeddings: npt.NDArray[np.floating]) -> npt.NDArray[np.float64]:
     mean = embeddings.astype(np.float64).mean(axis=0)
     norm = float(np.linalg.norm(mean))

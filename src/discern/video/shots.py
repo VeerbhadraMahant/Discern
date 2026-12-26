@@ -18,9 +18,9 @@ from discern.vision.stats import laplacian_variance
 KEYFRAME_WINDOW = 0.5
 # A swerve or a body across the lens also looks like a cut, but then the scene goes on: within this
 # time a frame matches the last one before it. Two such false cuts matched on 18 and 28 percent of
-# their corners; seven different scenes on 0.4 percent at most.
+# their corners, a real cut of 19 seconds in one place on 8, and different scenes on 0.4 at most.
 GOES_ON_SECONDS = 1.0
-SAME_SCENE = 0.08  # share of the corners that must agree on one mapping between two frames
+SAME_SCENE = 0.12  # share of the corners that must agree on one mapping between two frames
 CORNERS = 1500
 MATCH_RATIO = 0.75  # a match must beat the second best by this much
 MAPPING_PX = 4.0

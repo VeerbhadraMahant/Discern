@@ -13,7 +13,7 @@ agent:
   adjudicate_min_view_px: 224  # and upscaled so the VLM sees at least this many pixels on the short side
 video:
   min_shot_seconds: 1.0        # shots shorter than this are merged into the previous shot
-  cut_threshold: 27.0          # PySceneDetect ContentDetector default
+  cut_threshold: 12.0          # PySceneDetect ContentDetector; its default 27 misses a jump in one place, and shots.py rejects a false cut
   track_activation_score: 0.15 # ByteTrack high-confidence split; supervision starts a track at this score plus 0.1
   track_lost_seconds: 1.0      # a track survives this long without a matching box; longer waits hand it to another road user
   reid_cosine: 0.8             # embedding cosine at or above which two tracks are one object

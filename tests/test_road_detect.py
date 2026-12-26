@@ -4,7 +4,12 @@ import numpy as np
 
 from discern.models.fakes import FakeDetector
 from discern.models.roles import Detection, Embeddings, Image
-from discern.road.detect import RICKSHAW_PROMPT, detect_road_users, relabel_auto_rickshaws
+from discern.road.detect import (
+    RICKSHAW_PROMPT,
+    detect_road_users,
+    relabel_auto_rickshaws,
+    without_own_vehicle,
+)
 from discern.video.types import Track, TrackCrop
 from discern.vision.boxes import Box
 
@@ -35,6 +40,12 @@ def test_a_rider_on_a_motorcycle_is_not_a_duplicate() -> None:
 
 def test_neighbouring_vehicles_are_both_kept() -> None:
     assert labels(det("car", 0.9), det("car", 0.8, Box(45, 10, 95, 50))) == ["car", "car"]
+
+
+def test_the_bonnet_of_the_camera_vehicle_is_not_a_road_user() -> None:
+    bonnet, passing = det("car", 0.6, Box(5, 60, 120, 100)), det("bus", 0.9, Box(0, 5, 80, 100))
+    ahead = det("truck", 0.9, Box(20, 5, 180, 90))
+    assert without_own_vehicle([bonnet, passing, ahead], IMAGE) == [passing, ahead]
 
 
 class YellowIsARickshaw:

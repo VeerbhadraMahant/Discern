@@ -28,6 +28,7 @@ from discern.road.kinematics import (
     by_frame,
     runs,
 )
+from discern.road.riders import TWO_WHEELERS
 from discern.road.schemas import (
     MOTOR_VEHICLES,
     CameraMotion,
@@ -40,7 +41,6 @@ from discern.video.types import Track
 
 CONTACT_KINDS: tuple[EventKind, EventKind] = ("possible_collision", "near_miss")
 RIDER_KINDS: tuple[EventKind, EventKind] = ("no_helmet", "overloaded_two_wheeler")
-TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
 FOOT_MARGIN = 0.1  # of the own height: boxes of a hider and the hidden rarely meet exactly
 MOSTLY = 0.7  # share of samples that must agree before a stretch of time counts
@@ -51,6 +51,8 @@ MIN_CELLS = 3  # cells crossed against the flow: one or two can be a lane edge
 STILL = 0.4  # own lengths of drift allowed while standing: jitter and passing occluders
 WAIT_SECONDS = 2.0  # a stop this long by another vehicle nearby means a queue or a waiting place
 QUEUE_REACH = 3.0  # mean lengths between the feet of neighbours in a queue
+NO_TWO_WHEELER = "No two-wheeler was seen."
+NO_RIDER_MATCHED = "Two-wheelers were seen, but nobody could be made out riding them."
 NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
 NO_MOTION = "Every road user was too small, cut off or sampled too rarely to measure its motion."
 NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
@@ -105,6 +107,13 @@ def run_checks(
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
     checks = [check for _, check in found]
+    if not ridden:
+        parked = any(t.label in TWO_WHEELERS for t in usable.values())
+        why = NO_RIDER_MATCHED if parked else NO_TWO_WHEELER
+        checks = [
+            Check(kind=c.kind, ran=not parked, reason=why) if c.kind in RIDER_KINDS else c
+            for c in checks
+        ]
     if usable and not paths:
         checks = [
             c if c.kind in RIDER_KINDS else Check(kind=c.kind, ran=False, reason=NO_MOTION)
@@ -114,8 +123,6 @@ def run_checks(
 
 
 def _no_helmet(ridden: Sequence[tuple[Rider, Track]]) -> Found:
-    if not ridden:
-        return [], Check(kind="no_helmet", ran=True, reason="No two-wheeler was seen.")
     judged = [(r, v) for r, v in ridden if r.bare_heads + r.helmeted_heads > 0]
     if not judged:
         why = "No rider's head was large and clear enough to judge."
@@ -157,8 +164,7 @@ def _overloaded(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Fou
         for r, v in ridden
         if r.riders > t.max_riders
     ]
-    why = "" if ridden else "No two-wheeler was seen."
-    return events, Check(kind="overloaded_two_wheeler", ran=True, reason=why)
+    return events, Check(kind="overloaded_two_wheeler", ran=True)
 
 
 def _covered(paths: Sequence[Path]) -> tuple[dict[int, Bools], dict[int, Bools]]:

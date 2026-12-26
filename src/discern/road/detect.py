@@ -27,6 +27,8 @@ ROAD_CLASSES: dict[str, RoadClass] = {  # COCO name -> road class
 }
 VEHICLES = MOTOR_VEHICLES | {"bicycle"}
 DUPLICATE_IOU = 0.5
+OWN_WIDTH = 0.5  # of the frame width, see `without_own_vehicle`
+AT_BOTTOM = 0.985  # of the frame height
 RICKSHAW_PROMPT = "a street photo of a three-wheeled auto rickshaw"
 OTHER_PROMPTS = [
     f"a street photo of a {name}" for name in ("car", "truck", "bus", "motorcycle", "jeep")
@@ -51,6 +53,18 @@ def detect_road_users(detector: Detector, image: Image, score: float) -> list[De
         if not any(_duplicates(det, other) for other in kept):
             kept.append(det)
     return kept
+
+
+def without_own_vehicle(found: Sequence[Detection], image: Image) -> list[Detection]:
+    """Drop the bonnet or dashboard of the camera vehicle, which the detector calls a car: it
+    reaches the bottom edge and spans most of the frame."""
+    height, width = image.shape[:2]
+    return [
+        d for d in found
+        if d.label not in VEHICLES
+        or d.box.y2 < AT_BOTTOM * height
+        or d.box.width < OWN_WIDTH * width
+    ]
 
 
 def relabel_auto_rickshaws(tracks: Sequence[Track], embedder: Embedder) -> list[Track]:

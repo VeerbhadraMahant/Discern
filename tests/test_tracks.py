@@ -1,7 +1,7 @@
 import numpy as np
 
 from discern.models.roles import Detection, Image
-from discern.video.tracks import MAX_CROPS, BoxInterpolator, TrackBuilder, merge_tracks
+from discern.video.tracks import MAX_CROPS, TrackBuilder, merge_tracks
 from discern.video.types import SampledFrame, Track
 from discern.vision.boxes import Box
 from tests.synth_video import (
@@ -102,21 +102,6 @@ def test_new_shot_starts_independent_tracks() -> None:
     for f in moving(6, first=6):
         builder.update(f, detect(f.image))
     assert len(builder.tracks()) == 2
-
-
-def test_box_interpolation_between_samples() -> None:
-    track = Track(
-        id=1,
-        frames={0: Box(0, 0, 10, 10), 5: Box(10, 20, 20, 30)},
-        timestamps={0: 0.0, 5: 1.0},
-        scores={0: 0.9, 5: 0.9},
-        label="car",
-    )
-    at = BoxInterpolator(track)
-    assert at(0.5) == Box(5, 10, 15, 20)
-    assert at(0.0) == Box(0, 0, 10, 10)
-    assert at(-0.1) is None
-    assert at(1.2) is None
 
 
 # ---- re-identification ------------------------------------------------------------------------

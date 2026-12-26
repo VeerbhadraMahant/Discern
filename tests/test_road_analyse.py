@@ -9,7 +9,8 @@ from PIL import Image as PILImage
 
 from discern.models.fakes import FakeVLM
 from discern.models.roles import Detection, Image
-from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, NO_RIDER_MATCHED, analyse
+from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, analyse
+from discern.road.events import NO_RIDER_MATCHED
 from discern.road.schemas import SafetyReport
 from discern.trace import TraceCollector
 from discern.video.pipeline import VideoIngest, ingest_video
