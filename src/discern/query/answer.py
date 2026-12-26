@@ -63,8 +63,8 @@ def _plural(name: str, n: int) -> str:
     return _IRREGULAR.get(name, f"{name}s")
 
 
-def _join(parts: Sequence[str]) -> str:
-    return " and ".join([", ".join(parts[:-1]), parts[-1]]) if len(parts) > 1 else "".join(parts)
+def _join(parts: Sequence[str], word: str = "and") -> str:
+    return f"{', '.join(parts[:-1])} {word} {parts[-1]}" if len(parts) > 1 else "".join(parts)
 
 
 def _kinds(facts: Facts) -> str:
@@ -129,7 +129,7 @@ def safety_answer(facts: Facts) -> str:
         lines.append("The report lists the rest.")
     clear = [c for c in facts.checks if c.ran and c.kind not in found]
     if clear:
-        names = " or ".join(EVENT_NAMES[c.kind][0] for c in clear)
+        names = _join([EVENT_NAMES[c.kind][0] for c in clear], "or")
         lines.append(f"No {names} was flagged{window}.")
     lines += dict.fromkeys(c.reason for c in facts.checks if c.ran and c.reason)
     skipped: dict[str, list[str]] = {}  # reason -> what was not checked
