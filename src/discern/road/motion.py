@@ -20,7 +20,10 @@ RANSAC_PX = 1.5  # inlier distance at FLOW_WIDTH
 # burnt-in text stand still while the camera moves.
 SHIFT_QUANTILE = 0.75
 ANCHOR_INLIERS = 0.5  # share of an anchor's points that must still match to keep using it
-WINDOW_SECONDS = 1.0  # a camera that moves for this long is moving, even if it then stops
+# A camera that moves for this long is moving, even if it then stops. Measured on real clips: fixed
+# cameras shift up to 0.004 of the width per second, a hand-held standing phone 0.020, and cameras
+# on moving vehicles 0.10 or more.
+WINDOW_SECONDS = 2.0
 
 _Grey = npt.NDArray[np.uint8]
 _Points = npt.NDArray[np.float32]  # (n, 2), pixels at FLOW_WIDTH
