@@ -20,7 +20,9 @@ Live analysis needs the Gradio app (`python space/app.py`). In development the s
 | `VITE_SPACE_URL` | Backend URL, read at build time. A production build without it offers the samples only |
 | `?space=<url>` | Overrides the backend for one visit. Only `https://*.hf.space`, a local server or the build-time URL are accepted, because the visitor's clip is sent there |
 
-Calls go from the visitor's browser to the Space, so the visitor's own ZeroGPU quota applies.
+Calls go from the visitor's browser to the Space, so the visitor's own ZeroGPU quota applies: 2 minutes and
+only a few runs a day without a Hugging Face login. An analysis is one run. A question is one too, except when
+it names a safety check, because the report alone answers that.
 
 ## Check it
 

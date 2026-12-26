@@ -23,7 +23,7 @@ signal and the stop line), number plates, faces, live streams.
    follows from measurements, and that one is always `review`.
 2. A check that could not run is shown as skipped with its reason. Silence never means "safe".
 3. Every event is `likely` or `review`. `review` means a person should look before relying on it.
-4. No invented numbers anywhere. Accuracy figures come from `data/road` runs recorded in section 7.
+4. No invented numbers anywhere. Accuracy figures come from real runs (section 7).
 5. Models load through `ModelManager`; every node is traced; boxes are original-frame pixels.
 
 ## 3. Pipeline
@@ -103,6 +103,8 @@ and annotated video.
 
 ## 7. Measured results
 
-Filled from `scripts/eval_road.py`. Ground truth for the real clips was labelled by an AI agent reading
+The numbers are in README section 5, from `scripts/eval_road.py` and the scripts it names. Only the first
+version was scored on every clip; the crash question was scored on two whole clips and four windows, and the
+fixes after it on none, so a complete run is due before anyone relies on them. Ground truth for the real clips was labelled by an AI agent reading
 frames, not by a person, and is stored in `tests/fixtures/road_labels`. BDD100K and helmet labels are the datasets'
 own.

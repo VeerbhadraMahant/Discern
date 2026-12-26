@@ -36,9 +36,10 @@ serve:
   max_queries_per_session: 20  # questions per uploaded video
   cleanup_interval_seconds: 300  # expired sessions are swept this often
   gpu_seconds:                 # ZeroGPU time requested per call; a call that runs longer is stopped
-    analyse: 60                # fixed part: scene planning, riders and checks
-    analyse_per_second: 2.0    # added for every second of clip
-    ask: 120
+    # measured on the Space, 2026-12-26: 40 s for a 15 s clip, about 11 fixed and 2 for each second
+    analyse: 20                # fixed part: scene planning, riders and checks
+    analyse_per_second: 2.6    # added for every second of clip
+    ask: 45                    # what is left of a visitor's 120 s after a 30 s clip
 road:                          # road safety analysis (docs/road-safety.md); design choices, tuned on data/road
   detection_score: 0.15        # road-user detector operating point: best pooled F1 (0.658) on the 150-image BDD100K tuning split, YOLO26m at 960 px, 2026-12-26
   min_track_seconds: 0.5       # shorter tracks are flicker: not counted and never raise an event

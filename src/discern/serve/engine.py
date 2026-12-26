@@ -24,6 +24,7 @@ from typing import Any, Literal
 from PIL import Image as PILImage
 from pydantic import ValidationError
 
+from discern.agent.nodes.query_parse import needs_no_model
 from discern.config.settings import Settings, load_settings
 from discern.feedback.schema import Feedback, FeedbackStore, StoredFeedback
 from discern.index.video_index import Segment, VideoIndex, build_index
@@ -158,6 +159,9 @@ def free_gpu(model: object) -> None:
         torch.cuda.empty_cache()
     except ImportError:
         pass
+
+
+Answered = tuple[ResultSet | None, str, ConversationState, VideoIndex | None, list[TraceEvent]]
 
 
 def _analyse_seconds(engine: "Engine", path: Path, clip_seconds: float) -> int:
@@ -495,9 +499,10 @@ class Engine:
         return detect
 
     @gpu(duration=_ask_seconds)
-    def _ask_gpu(
-        self, session: Session, question: str
-    ) -> tuple[ResultSet | None, str, ConversationState, VideoIndex | None, list[TraceEvent]]:
+    def _ask_gpu(self, session: Session, question: str) -> Answered:
+        return self._answer(session, question)
+
+    def _answer(self, session: Session, question: str) -> Answered:
         trace = TraceCollector()
         vlm, embedder = self._vlm(), self._embedder()
         assert session.ingest is not None
@@ -544,7 +549,9 @@ class Engine:
         if session.queries_asked >= limit:
             raise LimitError(f"this session allows {limit} questions; upload the file again")
         before = self._gpu_total_ms()
-        result, text, session.conversation, session.index, events = self._ask_gpu(session, question)
+        # a visitor of the Space has few GPU runs a day, so none is spent on reading the report
+        answer = self._answer if needs_no_model(question) else self._ask_gpu
+        result, text, session.conversation, session.index, events = answer(session, question)
         return Answer(text, result, events + self._gpu_event("ask", before))
 
     # ---- feedback, notes ---------------------------------------------------------------------

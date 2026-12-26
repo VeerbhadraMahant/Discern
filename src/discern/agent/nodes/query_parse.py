@@ -36,6 +36,12 @@ def _references(plan: QueryPlan) -> list[str]:
     return refs
 
 
+def needs_no_model(question: str) -> bool:
+    """Whether the report alone answers it: it names a safety check, and no number that could be a
+    time span, which only the model can read."""
+    return asked_checks(question) is not None and not any(extract_numbers(question))
+
+
 def query_parse(
     vlm: VLM,
     trace: TraceCollector,
@@ -50,6 +56,15 @@ def query_parse(
     A refine without a source, or any reference to a result set that does not exist, returns a
     `Clarification` listing the available results.
     """
+    if needs_no_model(question):
+        with trace.span("query_parse") as span:
+            span.input_summary = f"question={question[:60]}"
+            plan = QueryPlan(
+                question=question, query_type="safety", checks=asked_checks(question) or []
+            )
+            span.decision = plan.model_dump_json()
+            span.rationale = "names a safety check, so the report answers it without the model"
+        return plan
     results = "\n".join(_format(s) for s in summaries) or "none"
     plan = structured_call(
         vlm,

@@ -9,9 +9,10 @@ from discern.models.weights import WeightSpec, ensure_weights
 
 WEIGHTS = WeightSpec(
     filename="mprnet_derain.pth",
+    # the authors' Google Drive link is gone; this copy has the same checksum
     url=(
-        "https://drive.usercontent.google.com/download"
-        "?id=1O3WEJbcat7eTY6doXWeorAbQ1l_WmMnM&export=download&confirm=t"
+        "https://huggingface.co/deepinv/MPRNet/resolve/"
+        "b6850af98df68ed4f06d5f4dc126c7bedd25834d/model_deraining.pth"
     ),
     sha256="d73d057a097e1cc97fbbea8481e98873f61ba4ee416834d9ef8201908e46dee5",
 )

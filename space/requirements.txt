@@ -2,10 +2,11 @@
 # torch and torchvision are deliberately NOT pinned: ZeroGPU provides a CUDA build that matches
 # its runtime, and a pinned CUDA wheel from the repository lockfile would conflict with it.
 # gradio and spaces are provided by the Space itself (sdk_version in README.md, hf_oauth: true).
-# Versions below are the ones in the repository's uv.lock.
+# Versions below are the ones in the repository's uv.lock, except pydantic: the Space installs
+# gradio[mcp], which does not accept 2.13.
 numpy==2.4.6
 pillow==12.3.0
-pydantic==2.13.5
+pydantic==2.12.5
 pyyaml==6.0.3
 av==19.0.2
 scenedetect==0.7.1

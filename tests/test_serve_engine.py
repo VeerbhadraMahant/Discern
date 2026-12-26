@@ -474,6 +474,16 @@ def test_road_users_are_answered_from_the_report_without_new_detection(
     assert report is not None and answer.result.tracks[0] in report.tracks
 
 
+def test_a_question_about_a_check_needs_no_gpu_and_no_model(
+    tmp_path: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine, sid = ready(tmp_path, clip)  # the VLM has no reply left
+    monkeypatch.setattr(Engine, "_ask_gpu", lambda *a: pytest.fail("spent a GPU run"))
+    answer = engine.ask(sid, "Is anyone riding without a helmet?")
+    assert answer.result is not None and "helmet" in answer.text
+    assert "query_parse" in {e.node for e in answer.trace}
+
+
 def test_anything_else_is_searched_for_with_ids_that_do_not_clash(
     tmp_path: Path, clip: Path
 ) -> None:

@@ -94,9 +94,9 @@ describe("samples", () => {
     start(async () => fakeClient());
     expect(await screen.findByRole("heading", { level: 1, name: "This sample report did not open" })).toBeInTheDocument();
   });
-  it("claims no accuracy and no samples while there are none", async () => {
+  it("shows the measured accuracy, and no sample while there is none", async () => {
     start(async () => fakeClient());
-    expect(await screen.findByText(/No measured results are published yet/)).toBeInTheDocument();
+    expect(await screen.findByText("0 of 5")).toBeInTheDocument();
     expect(screen.queryByText(/Recorded sample/)).not.toBeInTheDocument();
   });
 });
