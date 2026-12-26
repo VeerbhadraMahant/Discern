@@ -1,5 +1,4 @@
 import importlib.util
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -17,15 +16,15 @@ train_helmet = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(train_helmet)
 
 
-def test_split_uses_every_split_and_keeps_near_duplicates_together() -> None:
-    hashes = np.random.default_rng(0).random((400, 256)) < 0.5
-    hashes[200:] = hashes[:200]
-    hashes[200:, :10] ^= True  # ten bits differ: the same picture re-encoded
-    names = train_helmet.split_pictures(hashes)
-    assert names[:200] == names[200:]
-    counts = Counter(names)
-    assert counts["test"] / 400 == pytest.approx(0.25, abs=0.08)
-    assert counts["val"] / 400 == pytest.approx(0.15, abs=0.08)
+def test_pictures_that_look_like_one_in_a_later_split_are_dropped() -> None:
+    rng = np.random.default_rng(0)
+    train, val, test = (rng.random((n, 256)) < 0.5 for n in (6, 4, 3))
+    train[0], train[1], val[2] = test[0], val[0], test[1]
+    train[0, :10] ^= True  # ten bits differ: the same picture re-encoded
+    keep = train_helmet.drop_leaks({"train": train, "val": val, "test": test})
+    assert keep["train"].tolist() == [False, False, True, True, True, True]
+    assert keep["val"].tolist() == [True, True, False, True]
+    assert keep["test"].all()
 
 
 def test_rider_crop_and_shrink_keep_boxes_on_the_head() -> None:
