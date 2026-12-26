@@ -1,3 +1,5 @@
 node_modules
 dist
 *.local
+# Development fixture for layout work: its events are placeholders, never commit it.
+public/samples-dev
