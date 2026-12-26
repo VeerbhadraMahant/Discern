@@ -15,7 +15,7 @@ video:
   min_shot_seconds: 1.0        # shots shorter than this are merged into the previous shot
   cut_threshold: 27.0          # PySceneDetect ContentDetector default
   track_activation_score: 0.15 # ByteTrack high-confidence split; supervision starts a track at this score plus 0.1
-  track_lost_seconds: 2.0      # a track survives this long without a matching box
+  track_lost_seconds: 1.0      # a track survives this long without a matching box; longer waits hand it to another road user
   reid_cosine: 0.8             # embedding cosine at or above which two tracks are one object
   reid_max_gap_seconds: 2.0    # longest time gap bridged by re-identification
   duration_margin_seconds: 1.0 # decoding stops with an error this long past the profile max duration
@@ -42,9 +42,9 @@ serve:
     index: 120
     ask: 120
 road:                          # road safety analysis (docs/road-safety.md); design choices, tuned on data/road
-  detection_score: 0.25        # road-user detector operating point, set from the labelled BDD100K tuning split
+  detection_score: 0.15        # road-user detector operating point: best pooled F1 (0.656) on the 150-image BDD100K tuning split, YOLO26m at 960 px, 2026-12-26
   min_track_seconds: 0.5       # shorter tracks are flicker: not counted and never raise an event
-  moving_camera_shift: 0.03    # background shift per second (fraction of frame width) above which the camera is moving
+  moving_camera_shift: 0.05    # background shift per second (fraction of frame width) above which the camera is moving; measured 2026-12-26: fixed clips up to 0.004, a hand-held standing phone 0.032, moving clips from 0.21
   moving_speed: 0.5            # own lengths per second above which a road user is moving
   near_miss_ttc_seconds: 1.0   # time to contact at or below which closing road users are a near miss
   near_miss_closing_speed: 1.0 # own lengths per second: slower closing (queues, parking) is ignored

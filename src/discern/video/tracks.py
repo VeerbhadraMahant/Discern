@@ -19,6 +19,9 @@ from discern.vision.stats import laplacian_variance
 
 MAX_CROPS = 3  # best crops kept per track (system-design 5.2 item 8)
 SUPERVISION_FPS_REFERENCE = 30  # lost_track_buffer is expressed in frames at this frame rate
+# ByteTrack links a box when 1 - IoU x score is at most this. Its default, 0.8, asks a detection
+# scoring 0.3 for an IoU of 0.67, which fast or small road users miss at 10 frames per second.
+MATCH_COST = 0.9
 
 
 def _best_first(crops: Sequence[TrackCrop]) -> list[TrackCrop]:
@@ -42,9 +45,14 @@ class TrackBuilder:
         self._thresholds = thresholds
         self._fps = sample_fps
         self._alpha = crop_alpha
-        self._observations: dict[tuple[int, int], _Observations] = {}
+        self._observations: dict[tuple[int, bool, int], _Observations] = {}
         self._shot = 0
-        self._tracker = self._new_tracker()
+        self._trackers = self._new_trackers()
+
+    def _new_trackers(self) -> dict[bool, sv.ByteTrack]:
+        """People get their own tracker: a rider's box overlaps the vehicle's, and one tracker
+        lets a track jump from one to the other."""
+        return {is_person: self._new_tracker() for is_person in (False, True)}
 
     def _new_tracker(self) -> sv.ByteTrack:
         with warnings.catch_warnings():
@@ -55,18 +63,28 @@ class TrackBuilder:
                     self._thresholds.track_lost_seconds * SUPERVISION_FPS_REFERENCE
                 ),
                 frame_rate=max(1, round(self._fps)),
+                minimum_matching_threshold=MATCH_COST,
             )
 
     def new_shot(self) -> None:
         """A cut ends every open track; ids in the next shot are independent."""
         self._shot += 1
-        self._tracker = self._new_tracker()
+        self._trackers = self._new_trackers()
 
     def update(self, frame: SampledFrame, detections: Sequence[Detection]) -> None:
+        for is_person in self._trackers:
+            self._update(
+                frame, [d for d in detections if (d.label == "person") == is_person], is_person
+            )
+
+    def _update(
+        self, frame: SampledFrame, detections: Sequence[Detection], is_person: bool
+    ) -> None:
+        tracker = self._trackers[is_person]
         if not detections:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)
-                self._tracker.update_with_detections(sv.Detections.empty())
+                tracker.update_with_detections(sv.Detections.empty())
             return
         xyxy: npt.NDArray[np.float32] = np.array([tuple(d.box) for d in detections], np.float32)
         found = sv.Detections(
@@ -76,12 +94,14 @@ class TrackBuilder:
         )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", FutureWarning)
-            tracked = self._tracker.update_with_detections(found)
+            tracked = tracker.update_with_detections(found)
         if tracked.tracker_id is None or tracked.class_id is None:
             return
         for tracker_id, index in zip(tracked.tracker_id, tracked.class_id, strict=True):
             det = detections[int(index)]
-            obs = self._observations.setdefault((self._shot, int(tracker_id)), _Observations())
+            obs = self._observations.setdefault(
+                (self._shot, is_person, int(tracker_id)), _Observations()
+            )
             original = frame.to_original(det.box)
             obs.frames[frame.index] = original
             obs.timestamps[frame.index] = frame.time
