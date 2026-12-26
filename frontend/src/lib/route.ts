@@ -1,25 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-export const ROUTES = ["clean", "ask", "trace", "feedback", "about"] as const;
-/** The five app tabs. */
-export type Tab = (typeof ROUTES)[number];
-/** The landing page is the default route: an empty hash, `#/` or any hash that is not a tab name. */
-export type Route = "home" | Tab;
+export type Route = { page: "home" } | { page: "report" } | { page: "sample"; name: string };
 
 export function parseHash(hash: string): Route {
-  const name = hash.replace(/^#\/?/, "").split(/[?/]/)[0] ?? "";
-  return (ROUTES as readonly string[]).includes(name) ? (name as Tab) : "home";
+  const [page, name] = hash.replace(/^#\/?/, "").split("/");
+  if (page === "report") return { page: "report" };
+  if (page === "sample" && name && /^[\w-]+$/.test(name)) return { page: "sample", name };
+  return { page: "home" };
 }
 
-export function useHashRoute(): [Route, (r: Route) => void] {
-  const [route, setRoute] = useState<Route>(() => parseHash(location.hash));
+/** `#/report` and `#/sample/<name>` are pages; any other hash is home, where `#checks` and the like still scroll. */
+export function useRoute(): Route {
+  const [hash, setHash] = useState(() => location.hash);
   useEffect(() => {
-    const onChange = () => setRoute(parseHash(location.hash));
+    const onChange = () => setHash(location.hash);
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  const navigate = useCallback((r: Route) => {
-    location.hash = r === "home" ? "#/" : `#/${r}`;
-  }, []);
-  return [route, navigate];
+  return parseHash(hash);
 }
+
+export const go = (hash: string) => {
+  location.hash = hash;
+};
