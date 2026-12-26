@@ -1,8 +1,11 @@
+from collections.abc import Sequence
+
 import numpy as np
 
 from discern.models.fakes import FakeDetector
-from discern.models.roles import Detection
-from discern.road.detect import detect_road_users
+from discern.models.roles import Detection, Embeddings, Image
+from discern.road.detect import RICKSHAW_PROMPT, detect_road_users, relabel_auto_rickshaws
+from discern.video.types import Track, TrackCrop
 from discern.vision.boxes import Box
 
 IMAGE = np.zeros((100, 200, 3), np.uint8)
@@ -32,3 +35,34 @@ def test_a_rider_on_a_motorcycle_is_not_a_duplicate() -> None:
 
 def test_neighbouring_vehicles_are_both_kept() -> None:
     assert labels(det("car", 0.9), det("car", 0.8, Box(45, 10, 95, 50))) == ["car", "car"]
+
+
+class YellowIsARickshaw:
+    """Embeds yellow crops and the auto-rickshaw prompt alike, everything else apart from them."""
+
+    def embed_images(self, images: Sequence[Image]) -> Embeddings:
+        return np.array([[1, 0] if i[0, 0, 0] else [0, 1] for i in images], np.float32)
+
+    def embed_text(self, texts: Sequence[str]) -> Embeddings:
+        return np.array([[1, 0] if t == RICKSHAW_PROMPT else [0, 1] for t in texts], np.float32)
+
+
+def track(track_id: int, label: str, red: int) -> Track:
+    crop = TrackCrop(
+        frame_index=0, time=0.0, box=HERE, rank=1.0, image=np.full((8, 8, 3), red, np.uint8)
+    )
+    return Track(
+        id=track_id, frames={0: HERE}, timestamps={0: 0.0}, scores={0: 0.9}, label=label,
+        best_crops=[crop],
+    )
+
+
+def test_only_motor_vehicles_that_look_like_auto_rickshaws_are_relabelled() -> None:
+    tracks = [track(1, "car", 255), track(2, "car", 0), track(3, "person", 255)]
+    relabelled = relabel_auto_rickshaws(tracks, YellowIsARickshaw())
+    assert [t.label for t in relabelled] == ["auto_rickshaw", "car", "person"]
+
+
+def test_relabelling_without_vehicles_changes_nothing() -> None:
+    tracks = [track(1, "person", 255)]
+    assert relabel_auto_rickshaws(tracks, YellowIsARickshaw()) == tracks

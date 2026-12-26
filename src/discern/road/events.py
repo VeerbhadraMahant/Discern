@@ -39,6 +39,7 @@ from discern.road.schemas import (
 from discern.video.types import Track
 
 CONTACT_KINDS: tuple[EventKind, EventKind] = ("possible_collision", "near_miss")
+RIDER_KINDS: tuple[EventKind, EventKind] = ("no_helmet", "overloaded_two_wheeler")
 TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
 FOOT_MARGIN = 0.1  # of the own height: boxes of a hider and the hidden rarely meet exactly
@@ -51,6 +52,7 @@ STILL = 0.4  # own lengths of drift allowed while standing: jitter and passing o
 WAIT_SECONDS = 2.0  # a stop this long by another vehicle nearby means a queue or a waiting place
 QUEUE_REACH = 3.0  # mean lengths between the feet of neighbours in a queue
 NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
+NO_MOTION = "Every road user was too small, cut off or sampled too rarely to measure its motion."
 NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
 
 Found = tuple[list[SafetyEvent], Check]
@@ -72,6 +74,7 @@ def run_checks(
     }
     ridden = [(r, usable[r.vehicle_track]) for r in riders if r.vehicle_track in usable]
     paths = build_paths(list(usable.values()), camera, frame_size)
+    fixed = camera.kind == "fixed"
     # people on a vehicle move with it: the vehicle stands for them
     rider_ids = {i for r in riders for i in r.person_tracks}
     aboard, hidden = _covered(paths)
@@ -79,17 +82,18 @@ def run_checks(
     walkers = [
         (p, ~aboard[p.id] & ~hidden[p.id])
         for p in everyone
-        if p.label == "person" and np.median(p.speed) < RUNNING_SPEED
+        # from a moving camera even a standing person seems to move
+        if p.label == "person" and not (fixed and np.median(p.speed) >= RUNNING_SPEED)
     ]
-    contacts = pair_events(everyone, camera.kind == "moving", thresholds)
-    if camera.kind == "moving":
+    contacts = pair_events(everyone, not fixed, thresholds)
+    if not fixed:
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
     contacts = one_per_situation(contacts)
-    fixed = camera.kind == "fixed"
     road = RoadMap(paths, hidden, frame_size, thresholds.moving_speed) if fixed else None
+    caveat = "" if fixed else "Between other road users this is less certain from a moving camera."
     found: list[Found] = [
         *(
-            ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True))
+            ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True, reason=caveat))
             for kind in CONTACT_KINDS
         ),
         _no_helmet(ridden, thresholds),
@@ -100,7 +104,13 @@ def run_checks(
     ]
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
-    return numbered, [check for _, check in found]
+    checks = [check for _, check in found]
+    if usable and not paths:
+        checks = [
+            c if c.kind in RIDER_KINDS else Check(kind=c.kind, ran=False, reason=NO_MOTION)
+            for c in checks
+        ]
+    return numbered, checks
 
 
 def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Found:
@@ -120,7 +130,7 @@ def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Foun
             t_start=v.t_start,
             t_end=v.t_end,
             t_peak=min(max(r.t_best, v.t_start), v.t_end),
-            track_ids=[v.id],
+            track_ids=[v.id, *r.person_tracks],
             measurements={"bare_heads": r.bare_heads, "people": r.riders, "score": r.helmet_score},
             reason=f"{r.bare_heads} of {r.riders} {'people' if r.riders > 1 else 'person'} on "
             f"{name(v.id, v.label)} appeared to wear no helmet.",
