@@ -148,11 +148,11 @@ never judged.
 **Real clips.** Seven clips from Wikimedia Commons, 6.3 minutes in all: four from moving vehicles and three from
 fixed cameras. An AI agent labelled them by reading frames, not a person. The labels are in
 `tests/fixtures/road_labels/`. All seven, and the six windows cut from them, were run with the `local_lite` profile on
-26 December 2026 (commit `c2181c6`):
+26 December 2026 (commit `c2181c6`). Flags are scored on the seven whole clips only:
 
 | Check | Labelled moments found | Flags that were right |
 |-|-|-|
-| Possible collision | 4 of 5 | 3 of 5, one of them for two crashes in a row |
+| Possible collision | 4 of 5 | 3 of 5 |
 | Near miss | 0 of 1 | 0 of 4 |
 | No helmet | 1 of 4 bare-headed riders | 0 of 1 |
 | Person on the road | 2 of 7 | 13 of 13, 12 of them at one junction where people are on the road all the time |
@@ -161,18 +161,21 @@ fixed cameras. An AI agent labelled them by reading frames, not a person. The la
 "Flags that were right" counts only clips where every moment of that kind is labelled. That is why the helmet flag
 that found the labelled rider is not in it.
 
-The vision model found every one of those collisions; the measurements alone found none, as in the first complete run.
-The other checks score as they did then. **The limits of the checks and the question put to the model were set while
-looking at these same clips, so expect less on new footage.**
+All five collision flags came from the vision model; the measurements alone found none, as in the first complete run.
+A collision counts as found when a flag overlaps it in time. One of the four counts only for that reason: it came about
+2 seconds after another crash, and the model did not see it. The other checks score as they did in the first run.
+**The limits of the checks and the question put to the model were set while looking at these same clips, so expect less
+on new footage.**
 
 What went wrong, from the frames and the recorded decisions:
 
-- *Both false collisions* show a wreck that was already there. The model described the crash that must have caused it.
+- *Both false collisions* show what an earlier crash in the same clip left behind: damaged cars in one, a fallen
+  scooter in the other. The model reported it as a new crash.
 - *The missed collision* is a van rolling into a parked car, too slowly for the near-miss limits. The model described
   a pedestrian in front instead.
 - *Three of the false near misses* are cars driving past behind standing cattle: from a low camera the rule takes them
-  to be at the same distance. *The fourth* is the camera car stopping behind a parked one, whose box first covered
-  only half of it, so that it seemed to rush closer.
+  to be at the same distance. *The fourth* is the camera car stopping behind a parked one, which seemed to rush
+  closer: its box first covered only half of it, and the video nearly froze for about a second and then jumped.
 - *Of the five missed people on the road,* two were never followed. Three were, but not where the program knows that
   there is road.
 

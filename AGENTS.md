@@ -8,10 +8,10 @@
 |-|-|
 | Where is it, who calls it, what does it call | `graphify def NAME`, `graphify callers NAME`, `graphify callees NAME` |
 | What is in this file | `graphify outline FILE` (lists every file with that name, each with its path) |
-| Which code and thresholds are behind a safety check | `graphify explain "Check: near miss"` (or any other check) |
+| Which code and thresholds are behind a safety check | `graphify explain "Check: near miss"`, or `possible collision`, `no helmet`, `overloaded two-wheeler`, `person on the road`, `wrong way`, `stopped vehicle` (exact names only) |
 | Anything broader | `graphify query "WORDS"`, with words the code uses rather than a full question |
 
-If the command is missing: `uv tool install graphifyy`. Links marked `INFERRED` are a guess: confirm them in the code. Do not use `graphify importers`: it matches on the file name alone, so it mixes files such as `road/events.py` and `trace/events.py`.
+If the command is missing: `uv tool install graphifyy`. `callers` checks itself against a text search only if ripgrep (`rg`) is installed; without it, it says so and can miss a caller. Links marked `INFERRED` are a guess: confirm them in the code. Do not use `graphify importers`: it matches on the file name alone, so it mixes files such as `road/events.py` and `trace/events.py`.
 
 ## Keep it current
 
