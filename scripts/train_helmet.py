@@ -43,11 +43,14 @@ IMAGE_SIZE = 320
 Crop = tuple[PILImage.Image, list[GroundTruthBox], float]  # picture, heads, rider height in px
 
 
-def read_heads(xml: Path) -> list[GroundTruthBox]:
+def read_heads(xml: Path, size: tuple[int, int]) -> list[GroundTruthBox]:
+    """The labelled heads; none for the few files whose boxes lie outside the picture."""
     heads = []
     for obj in ET.parse(xml).getroot().iter("object"):
         x1, y1, x2, y2 = (float(obj.findtext(f"bndbox/{k}", "")) for k in
                           ("xmin", "ymin", "xmax", "ymax"))
+        if x2 > size[0] + 1 or y2 > size[1] + 1:
+            return []
         label = LABELS[obj.findtext("name", "")]
         heads.append(GroundTruthBox(box=Box(x1, y1, x2, y2), label=label))
     return heads
@@ -165,8 +168,10 @@ def main() -> None:
     for split, found in pictures.items():
         kept = [pair for pair, ok in zip(found, keep[split], strict=True) if ok]
         crops[split] = [
-            crop for file, picture in kept for crop in rider_crops(
-                picture, read_heads(data / "helmet_voc" / "annotations" / f"{file.stem}.xml"))
+            crop
+            for file, picture in kept
+            for crop in rider_crops(picture, read_heads(
+                data / "helmet_voc" / "annotations" / f"{file.stem}.xml", picture.size))
         ]
         print(f"{split}: {len(kept)} of {len(found)} pictures kept, {len(crops[split])} heads")
 
