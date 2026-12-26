@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DiscernErrorKind } from "./api/errors";
 import type { SampleReport } from "./api/types";
 import { Footer, Header } from "./components/Chrome";
-import { loadSample } from "./content/samples";
+import { SAMPLES, loadSample } from "./content/samples";
 import { go, useRoute } from "./lib/route";
 import { Home } from "./pages/Home";
 import { Problem } from "./pages/Problem";
@@ -57,8 +57,8 @@ function LivePage({ onRemoved }: { onRemoved: (ok: boolean) => void }) {
       return <Working job={job} onCancel={removeAndLeave} />;
     case "failed":
       return (
-        <Problem title={ERROR_TITLES[job.error.kind]} detail={`${job.name}: ${job.error.message}`} next={job.error.next}>
-          {retry && (
+        <Problem title={ERROR_TITLES[job.error.kind]} detail={`${job.name}: ${job.error.message}`} next={job.error.next + (SAMPLES.length && ["network", "quota"].includes(job.error.kind) ? " The sample reports work without the analyser." : "")}>
+          {retry && !["too_large", "unreadable"].includes(job.error.kind) && (
             <button type="button" className="btn btn-main" onClick={retry}>
               Try this clip again
             </button>

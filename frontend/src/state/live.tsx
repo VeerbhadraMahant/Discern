@@ -53,6 +53,12 @@ function saveJob(job: Ready | null) {
   }
 }
 
+/** Add a stage message; "frame 60 of 150" replaces "frame 50 of 150" instead of listing every step. */
+export function addMessage(messages: string[], next: string): string[] {
+  const shape = (s: string | undefined) => s?.replace(/\d+/g, "#");
+  return [...(shape(messages.at(-1)) === shape(next) ? messages.slice(0, -1) : messages), next];
+}
+
 const Ctx = createContext<Live | null>(null);
 
 export function LiveProvider({ children, connect }: { children: ReactNode; connect?: () => Promise<DiscernClient> }) {
@@ -109,10 +115,7 @@ export function LiveProvider({ children, connect }: { children: ReactNode; conne
       const mine = epoch.current;
       const name = next.name;
       const say = (message: string, progress: number | null = null) =>
-        setJob((prev) => {
-          const messages = prev.status === "working" ? prev.messages : [];
-          return { status: "working", name, progress, messages: messages.at(-1) === message ? messages : [...messages, message] };
-        });
+        setJob((prev) => ({ status: "working", name, progress, messages: addMessage(prev.status === "working" ? prev.messages : [], message) }));
       setFile(next);
       setJob({ status: "working", name, progress: null, messages: ["Connecting to the analyser"] });
       go("#/report");

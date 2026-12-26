@@ -15,7 +15,7 @@ function Measurements({ values }: { values: Record<string, number> }) {
     <dl className="grid grid-cols-[1fr_auto] gap-x-4 text-sm">
       {entries.map(([name, value]) => (
         <div key={name} className="contents">
-          <dt className="border-t border-rule py-1 text-muted">{name.replaceAll("_", " ")}</dt>
+          <dt className="border-t border-rule py-1 text-muted">{name.replace(/_s(econds)?$/, " in seconds").replaceAll("_", " ")}</dt>
           <dd className="code border-t border-rule py-1">{Number(value.toFixed(2))}</dd>
         </div>
       ))}
@@ -109,7 +109,7 @@ export function EventList({
       {skipped.length > 0 && (
         <p className="border-b border-rule p-3 text-[15px]">
           Not checked on this clip: {skipped.map((c) => CHECKS[c.kind].name.toLowerCase()).join(", ")}.{" "}
-          <button type="button" className="underline underline-offset-4" onClick={() => document.getElementById("checked")?.scrollIntoView()}>
+          <button type="button" className="min-h-6 underline underline-offset-4" onClick={() => document.getElementById("checked")?.scrollIntoView()}>
             See why
           </button>
         </p>
@@ -119,7 +119,7 @@ export function EventList({
           {reporting ? (
             <Feedback eventId={null} send={sendFeedback} />
           ) : (
-            <button type="button" className="underline underline-offset-4" onClick={() => setReporting(true)}>
+            <button type="button" className="min-h-11 underline underline-offset-4" onClick={() => setReporting(true)}>
               Report a moment it missed
             </button>
           )}

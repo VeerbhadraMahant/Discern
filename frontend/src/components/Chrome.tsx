@@ -25,8 +25,9 @@ export function Header() {
 
 export function Footer() {
   return (
-    <footer className="border-t-2 border-ink">
-      <div className="page flex flex-wrap justify-between gap-x-10 gap-y-2 py-6 text-[15px]">
+    <footer className="border-t-4 border-road bg-road text-paint [--focus:var(--color-paint)]">
+      <div className="border-t-2 border-paint" />
+      <div className="page flex flex-wrap justify-between gap-x-10 gap-y-2 py-8 text-[15px]">
         <p className="max-w-[60ch]">Discern points at moments worth a person's attention. It does not decide fault, issue penalties or identify anyone.</p>
         <p>
           Open source, built on open models. <a href={REPO}>Code and documentation on GitHub</a>

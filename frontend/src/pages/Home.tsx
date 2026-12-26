@@ -122,7 +122,7 @@ function Checks() {
             const c = CHECKS[kind];
             return (
               <tr key={kind} className="block border-b border-rule py-4 lg:table-row lg:align-top">
-                <th scope="row" className="block lg:table-cell lg:w-72 lg:py-4 lg:pr-6">
+                <th scope="row" className="block lg:table-cell lg:w-80 lg:py-4 lg:pr-6">
                   <span className="flex items-center gap-3">
                     <span className="flex size-11 shrink-0 items-center justify-center rounded-plate bg-ink text-sheet">
                       <Pictogram kind={kind} className="size-7" />

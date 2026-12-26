@@ -54,6 +54,14 @@
     scrollbar-color: var(--color-line) transparent;
     overflow-wrap: break-word;
   }
+  #root {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+  main {
+    flex: 1 0 auto;
+  }
   ::selection {
     background: var(--color-blue);
     color: var(--color-sheet);

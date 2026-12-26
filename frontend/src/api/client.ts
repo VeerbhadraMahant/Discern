@@ -53,7 +53,8 @@ export class GradioDiscernClient implements DiscernClient {
   static async connect(url: string): Promise<GradioDiscernClient> {
     try {
       const { Client } = await import("@gradio/client");
-      const app = await Client.connect(url);
+      // Without "status" a failed stream just ends, and the reason (a used-up GPU quota) is lost.
+      const app = await Client.connect(url, { events: ["data", "status"] });
       const u = new URL(url);
       return new GradioDiscernClient(app as unknown as GradioLike, `${u.origin}${u.pathname.replace(/\/+$/, "")}/`);
     } catch {

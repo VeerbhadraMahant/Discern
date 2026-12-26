@@ -16,7 +16,7 @@ export class DiscernError extends Error {
 /** The backend sends one human readable sentence; its wording decides which recovery we can offer. */
 const PATTERNS: [RegExp, DiscernErrorKind, string][] = [
   [/session .*expired|unknown session/i, "expired", "Open the clip again to analyse it in a new session."],
-  [/quota/i, "quota", "The free GPU allowance resets within a day. Signing in to Hugging Face raises it. The sample reports work without it."],
+  [/quota/i, "quota", "The free GPU allowance comes back within a day. Open the clip again then."],
   [/exceeds|too (large|long|big)|at most|longer than|limit/i, "too_large", "Trim the clip to the seconds you care about, or export it at a lower resolution, then open it again."],
   [/could not be (read|opened|decoded)|can(not|'t) (be )?(read|open|decode)|unsupported|corrupt|not (a|an) (valid )?(image|video)/i, "unreadable", "Export the clip as an MP4 (H.264) or a JPEG and open it again."],
 ];
@@ -39,7 +39,7 @@ export function networkError(): DiscernError {
   return new DiscernError(
     "network",
     "The analyser cannot be reached.",
-    "Check your connection and try again. The sample reports work without it.",
+    "Check your connection and try again in a minute.",
   );
 }
 

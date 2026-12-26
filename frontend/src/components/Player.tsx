@@ -11,7 +11,7 @@ function Timecode({ playback }: { playback: Playback }) {
   const text = useSyncExternalStore(playback.subscribe, () => formatTimecode(playback.time));
   return (
     <span className="code text-[15px] whitespace-nowrap">
-      {text} <span className="text-muted">/ {formatTimecode(playback.duration)}</span>
+      {text} <span className="text-muted max-sm:hidden">/ {formatTimecode(playback.duration)}</span>
     </span>
   );
 }
@@ -27,7 +27,7 @@ export function Player({
   selectedId,
   onSelect,
   autoPlay = false,
-  maxHeight = "max(18rem, calc(100dvh - 25rem))",
+  maxHeight = "max(18rem, calc(100dvh - 24.5rem))",
 }: {
   report: Report;
   playback: Playback;
@@ -112,12 +112,12 @@ export function Player({
                 </button>
               </>
             )}
-            <span className="px-2">
+            <span className="px-1 sm:px-2">
               <Timecode playback={playback} />
             </span>
           </>
         )}
-        <label className="ml-auto flex min-h-11 cursor-pointer items-center gap-2 px-2">
+        <label className="ml-auto flex min-h-11 cursor-pointer items-center gap-2 px-1 sm:px-2">
           <input type="checkbox" className="size-4.5" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
           All boxes
         </label>
