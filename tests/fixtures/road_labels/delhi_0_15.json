@@ -1,0 +1,26 @@
+{
+  "name": "delhi_0_15", "clip": "delhi", "t0": 0.0, "t1": 15.0, "width": 1920, "height": 1080,
+  "camera": "fixed", "lighting": "daylight, bright with dark tree shade", "weather": "partly cloudy, dry",
+  "counts": {
+    "person": {"count": 0, "min": 0, "max": 2},
+    "bicycle": {"count": 0, "min": 0, "max": 0},
+    "motorcycle": {"count": 2, "min": 1, "max": 3},
+    "car": {"count": 19, "min": 17, "max": 24},
+    "auto_rickshaw": {"count": 1, "min": 1, "max": 3},
+    "bus": {"count": 1, "min": 0, "max": 1},
+    "truck": {"count": 0, "min": 0, "max": 1},
+    "animal": {"count": 7, "min": 5, "max": 8}
+  },
+  "counts_notes": "25 px at 1280 is 38 px here. Cars in order of appearance: the white saloon standing next to the camera car, then white saloon 0 s, blue hatchback 0 s, dark car half hidden behind it 0.4 s, grey saloon 0.9 s, white saloon behind it 0.9 s, silver saloon 2.3 s, white hatchback going the other way 2.6 s, white MPV 2.9 s, white van 4.7 s, silver hatchback 6.2 s, white hatchback 8.0 s, white MPV with a green stripe 8.6 s, white hatchback 9.5 s, silver saloon 9.8 s, white saloon with a black bumper 11.4 s, white hatchback 11.9 s, white MPV 12.8 s, white off-roader 14.0 s. min leaves out the half hidden dark car and the white saloon behind the grey one; max adds vehicles glimpsed through the hedges on the left, which are mostly the same cars again. Motorcycles: one going right at 2.4 s for half a second, one going left at 3.5 s. Auto-rickshaw: one at 7.6 s; yellow roofs behind the hedge on the left only in max. Bus: a red bus behind the hedge on the left near (200, 470) from 0 to 4.5 s, partly hidden; it could also be read as a truck. Animals: six cattle around the traffic island, some half hidden, and one black bull walking on the junction.",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "near_miss", "t_start": 0.9, "t_end": 2.4, "users": ["car", "animal"], "strength": "arguable", "notes": "A grey saloon passes within a few metres of a bull that is walking on the junction."},
+    {"kind": "no_helmet", "t_start": 3.5, "t_end": 5.1, "users": ["motorcycle"], "strength": "arguable", "notes": "The rider wears a turban, not a helmet."}
+  ],
+  "no_event": [[2.5, 15.0]],
+  "riders": [
+    {"t": 2.5, "box": [1405, 515, 1460, 580], "people": 1, "helmets": ["unknown"], "notes": "Far side, going right."},
+    {"t": 3.95, "box": [1444, 480, 1562, 595], "people": 1, "helmets": ["no"], "notes": "Turban."}
+  ],
+  "notes": "The camera car stands still in this window, so the camera is labelled fixed although it is hand-held and drifts by about 6 % of the frame width over 15 s. The white saloon beside it waits at the same crossing, which is a queue and not a stopped vehicle."
+}

@@ -1,6 +1,8 @@
+import struct
 from pathlib import Path
 
 import pytest
+from PIL import Image as PILImage
 
 from discern.video.io import (
     decode_limit,
@@ -73,7 +75,7 @@ def test_validate_rejects_long_videos(clip: Path) -> None:
     settings = settings_for()
     validate(probe(clip), settings.profile)
     short = settings.profile.model_copy(update={"max_video_seconds": 3})
-    with pytest.raises(VideoError, match="allows at most 3s"):
+    with pytest.raises(VideoError, match="at most 3 s are allowed"):
         validate(probe(clip), short)
 
 
@@ -93,7 +95,7 @@ def test_missing_and_corrupt_files_raise_clear_errors(tmp_path: Path) -> None:
         probe(tmp_path / "nope.mp4")
     junk = tmp_path / "junk.mp4"
     junk.write_bytes(b"this is not a video")
-    with pytest.raises(VideoError, match="cannot open"):
+    with pytest.raises(VideoError, match="could not be read as a video"):
         probe(junk)
 
 
@@ -132,3 +134,52 @@ def test_odd_dimensions_decode_downscale_and_map_back(tmp_path: Path) -> None:
     assert found is not None
     for got, want in zip(frame.to_original(found), (20, 20, 60, 70), strict=True):
         assert got == pytest.approx(want, abs=3)
+
+
+def test_a_phone_video_filmed_upright_is_read_the_way_a_browser_shows_it(tmp_path: Path) -> None:
+    path = write_clip(tmp_path / "phone.mp4", [frame_with_box((0, 0, 40, 20))] * 5)
+    raw, one = path.read_bytes(), 0x10000
+    plain = struct.pack(">9i", one, 0, 0, 0, one, 0, 0, 0, 0x40000000)
+    quarter_clockwise = struct.pack(">9i", 0, one, 0, -one, 0, 0, SIZE[1] * one, 0, 0x40000000)
+    at = raw.index(plain, raw.index(b"tkhd"))
+    path.write_bytes(raw[:at] + quarter_clockwise + raw[at + len(plain) :])
+    info = probe(path)
+    assert (info.width, info.height) == SIZE[::-1]
+    frame = next(iter_sampled_frames(path, 5.0, 1280))
+    assert frame.original_size == SIZE[::-1]
+    found = find_box(frame.image)  # the top left corner turns to the top right
+    assert found is not None
+    for got, want in zip(found, (SIZE[1] - 20, 0, SIZE[1], 40), strict=True):
+        assert got == pytest.approx(want, abs=3)
+
+
+def test_an_image_reads_as_one_upright_lossless_frame(tmp_path: Path) -> None:
+    pixels = frame_with_box((0, 0, 40, 20))
+    PILImage.fromarray(pixels).save(tmp_path / "a.png")
+    info = probe(tmp_path / "a.png")
+    assert (info.duration, info.fps, info.frame_count) == (0.0, 0.0, 1)
+    (frame,) = iter_sampled_frames(tmp_path / "a.png", 5.0, 1280)
+    assert (frame.image == pixels).all()
+    exif = PILImage.Exif()
+    exif[0x0112] = 6  # turn a quarter clockwise to show
+    PILImage.fromarray(pixels).save(tmp_path / "b.jpg", exif=exif)
+    info = probe(tmp_path / "b.jpg")
+    assert (info.width, info.height) == SIZE[::-1]
+    (frame,) = iter_sampled_frames(tmp_path / "b.jpg", 5.0, 1280)
+    assert frame.original_size == SIZE[::-1]
+
+
+def test_damaged_images_raise_clear_errors(tmp_path: Path) -> None:
+    PILImage.fromarray(frame_with_box((0, 0, 40, 20))).save(tmp_path / "a.png")
+    raw = (tmp_path / "a.png").read_bytes()
+    (tmp_path / "junk.png").write_bytes(b"not an image")
+    (tmp_path / "cut.png").write_bytes(raw[: len(raw) // 2])
+    with pytest.raises(VideoError, match="could not be read as an image"):
+        probe(tmp_path / "junk.png")
+    with pytest.raises(VideoError, match="damaged"):
+        list(iter_sampled_frames(tmp_path / "cut.png", 5.0, 1280))
+
+
+def test_only_the_asked_sampled_frames_are_yielded(clip: Path) -> None:
+    assert [f.index for f in iter_sampled_frames(clip, 5.0, 1280, only={4, 10})] == [4, 10]
+    assert list(iter_sampled_frames(clip, 5.0, 1280, only=())) == []

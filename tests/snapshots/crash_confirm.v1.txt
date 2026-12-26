@@ -1,0 +1,3 @@
+These 6 numbered frames show 2.0 seconds of road footage in time order. Someone who saw them reported: "a car hits a bus"
+Check that report against the frames; it may be wrong. It is wrong when the contact itself cannot be seen, when the vehicles only pass, queue, park or overlap in the picture, when a windscreen wiper, rain or glare crossed the view, or when the damage is already there in frame 1.
+First say in at most 25 words what happens to the road users it names, then decide whether a road user really hits another road user or an object during these frames.

@@ -8,6 +8,8 @@ docs/paper/
 # Claude Code local state
 .claude/
 
+/notebooklm
+
 # Secrets
 .env
 .env.*
@@ -33,3 +35,6 @@ sessions/
 *.onnx
 *.ckpt
 build/
+
+# Local test inputs
+input/

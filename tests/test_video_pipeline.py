@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import av
 import pytest
 
 from discern.agent.schemas import SceneProfile
@@ -8,7 +7,6 @@ from discern.models.fakes import FakeRestorer, FakeVLM
 from discern.models.roles import Detection, Image
 from discern.trace import TraceCollector
 from discern.video.pipeline import ingest_video, track_video
-from discern.video.render import render_video
 from discern.video.types import Shot, VideoError
 from tests.synth_video import (
     BLUE,
@@ -41,7 +39,6 @@ def profile_json(label: str) -> str:
 LOWLIGHT = '{"restorer": "lowlight", "rationale": "dark"}'
 RESTORED = '{"choice": "restored", "rationale": "clearer"}'
 ORIGINAL = '{"choice": "original", "rationale": "no gain"}'
-SR_OFF = '{"factor": "off", "rationale": "ok"}'
 ACCEPT = '{"accept": true, "label": "car", "rationale": "a car"}'
 REJECT = '{"accept": false, "label": null, "rationale": "background"}'
 
@@ -71,8 +68,8 @@ class Detect:
 def vlm_script(
     image_choice: str = RESTORED, verdicts: tuple[str, ...] = (ACCEPT, ACCEPT)
 ) -> FakeVLM:
-    plan_dark = [profile_json("low_light"), LOWLIGHT, image_choice, SR_OFF]
-    plan_bright = [profile_json("normal"), SR_OFF]
+    plan_dark = [profile_json("low_light"), LOWLIGHT, image_choice]
+    plan_bright = [profile_json("normal")]
     return FakeVLM([*plan_dark, *plan_bright, *verdicts])
 
 
@@ -87,8 +84,20 @@ def test_ingest_plans_once_per_shot_and_caches_the_plan(clip: Path) -> None:
     assert ingest.shots[1].t_start == pytest.approx(3.0, abs=0.2)
     assert ingest.plans[0].restorer == "lowlight" and ingest.plans[0].use_restored
     assert ingest.plans[1].restorer == "none" and not ingest.plans[1].use_restored
-    assert len(vlm.prompts) == 6  # 4 + 2 plan calls for the whole clip, not per frame
+    assert len(vlm.prompts) == 4  # 3 + 1 plan calls for the whole clip, not per frame
+    assert all(p.sr_factor is None for p in ingest.plans.values())
+    assert not any(e.node == "sr_select" for e in trace.events)  # never applied to video
     assert any(e.node == "video_ingest" for e in trace.events)
+
+
+def test_cuts_are_searched_on_small_frames_but_planned_on_working_ones(tmp_path: Path) -> None:
+    size = (1000, 600)
+    frames = [background(3, 50, size)] * 10 + [background(4, 200, size)] * 10
+    path = write_clip(tmp_path / "large.mp4", frames, fps=10)
+    vlm = FakeVLM([profile_json("normal")] * 2)
+    ingest = ingest_video(path, vlm, TraceCollector(), {}, settings=settings_for())
+    assert [s.t_start for s in ingest.shots] == [0.0, 1.0]
+    assert all(key.shape == (600, 1000, 3) for key, _ in ingest.previews.values())
 
 
 def test_shot_plan_is_applied_to_every_sampled_frame_of_its_shot(clip: Path) -> None:
@@ -123,11 +132,11 @@ def test_ingest_rejects_videos_over_the_profile_limit(clip: Path) -> None:
     short = settings.model_copy(
         update={"profile": settings.profile.model_copy(update={"max_video_seconds": 2})}
     )
-    with pytest.raises(VideoError, match="allows at most"):
+    with pytest.raises(VideoError, match="are allowed"):
         ingest_video(clip, FakeVLM([]), TraceCollector(), {}, settings=short)
 
 
-def test_end_to_end_ingest_and_tracking_with_fakes(clip: Path, tmp_path: Path) -> None:
+def test_end_to_end_ingest_and_tracking_with_fakes(clip: Path) -> None:
     trace = TraceCollector()
     vlm = vlm_script()
     ingest = ingest_video(clip, vlm, trace, restorers(), settings=settings_for(max_long_side=80))
@@ -147,8 +156,6 @@ def test_end_to_end_ingest_and_tracking_with_fakes(clip: Path, tmp_path: Path) -
     nodes = [e.node for e in trace.events]
     assert nodes.count("adjudicate_track") == 2  # one VLM call per track
     assert "track" in nodes and "reid" in nodes
-
-    assert render_video(clip, tracks, tmp_path / "annotated.mp4") == 60
 
 
 def test_rejected_tracks_stay_in_the_result_with_their_rationale(clip: Path) -> None:
@@ -177,7 +184,7 @@ def test_no_detections_gives_no_tracks(clip: Path) -> None:
     assert tracks == []
 
 
-def test_variable_frame_rate_clip_with_a_start_offset_round_trips_ingest_track_and_render(
+def test_variable_frame_rate_clip_with_a_start_offset_round_trips_ingest_and_track(
     tmp_path: Path,
 ) -> None:
     # container timeline starts at 2.0 s and stalls for 1.5 s after frame 19
@@ -186,7 +193,7 @@ def test_variable_frame_rate_clip_with_a_start_offset_round_trips_ingest_track_a
     frames = [frame_with_box((10 + 3 * i, 30, 34 + 3 * i, 62), bg=bg) for i in range(40)]
     clip = write_clip(tmp_path / "vfr.mp4", frames, fps=10, times_ms=times)
     trace = TraceCollector()
-    vlm = FakeVLM([profile_json("normal"), SR_OFF, ACCEPT])
+    vlm = FakeVLM([profile_json("normal"), ACCEPT])
     ingest = ingest_video(clip, vlm, trace, {}, settings=settings_for())
     (track,) = track_video(ingest, Detect(), ColourEmbedder(), vlm, trace, ["car"])
 
@@ -194,10 +201,3 @@ def test_variable_frame_rate_clip_with_a_start_offset_round_trips_ingest_track_a
     for index, box in track.frames.items():  # the box found in frame `index` is that frame's
         assert box.x1 == pytest.approx(10 + 3 * index, abs=3)
         assert track.timestamps[index] == pytest.approx(times[index] / 1000, abs=1e-3)
-
-    out = tmp_path / "annotated.mp4"
-    assert render_video(clip, [track], out) == 40
-    with av.open(str(out)) as container:
-        rendered = [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
-    drawn = find_box(rendered[30], channel=1)  # track 1 is drawn in green; frame 30 is sampled
-    assert drawn is not None and drawn.x1 == pytest.approx(10 + 3 * 30, abs=4)

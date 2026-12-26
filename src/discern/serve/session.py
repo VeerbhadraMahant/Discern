@@ -86,8 +86,8 @@ class SessionStore:
         """Delete sessions untouched for more than `ttl_seconds`; returns the deleted ids.
 
         Only real directories directly under the root with a well-formed id are considered, so
-        nothing outside the root (or behind a symlink) is ever removed. A directory with a missing
-        or unreadable marker counts as expired.
+        nothing outside the root (or behind a symlink) is ever removed. A directory without a
+        marker counts as expired.
         """
         current = self._clock() if now is None else now
         deleted: list[str] = []
@@ -104,7 +104,11 @@ class SessionStore:
 
     @staticmethod
     def _last_touched(directory: Path) -> float:
+        marker = directory / _MARKER
         try:
-            return float((directory / _MARKER).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            try:
+                return float(marker.read_text(encoding="utf-8"))
+            except ValueError:  # `touch` is writing it right now
+                return marker.stat().st_mtime
+        except OSError:
             return float("-inf")

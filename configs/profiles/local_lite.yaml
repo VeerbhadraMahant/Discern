@@ -2,14 +2,16 @@ name: local_lite
 vram_budget_gb: 7.0         # RTX 4060 has 8GB; leave headroom for CUDA context
 max_video_seconds: 600
 max_long_side_px: 1280
-sample_fps: 2.0
+sample_fps: 10.0            # safety analysis; its motion checks report "not run" at 2
+question_fps: 2.0           # open-vocabulary search for objects the report does not hold
 models:
   agent_vlm: qwen3-vl-4b-4bit
   detector_fast: yolo-world-v2
   detector_accurate: owlv2-base
+  detector_road: yolo26m
   embedder: siglip2-base
   restorer_dehaze: classical-dehaze
   restorer_derain: mprnet-derain
   restorer_denoise: swinir-denoise
   restorer_lowlight: zero-dce-pp
-  super_resolver: real-esrgan-x4plus
+  helmet_classifier: helmet-yolo

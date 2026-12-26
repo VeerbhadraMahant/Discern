@@ -18,7 +18,7 @@ from tests.synth_video import (
     settings_for,
     write_clip,
 )
-from tests.test_video_pipeline import SR_OFF, profile_json
+from tests.test_video_pipeline import profile_json
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 SETTINGS = load_settings("local_lite")
@@ -117,7 +117,7 @@ def test_caption_node_and_fallback() -> None:
 def test_build_index_embeds_every_sampled_frame_and_captions_each_shot(tmp_path: Path) -> None:
     frames = [frame_with_box((10 + 2 * i, 30, 34 + 2 * i, 62), bg=background(1)) for i in range(20)]
     clip = write_clip(tmp_path / "clip.mp4", frames, fps=10)
-    vlm = FakeVLM([profile_json("normal"), SR_OFF, '{"caption": "a red box moves right"}'])
+    vlm = FakeVLM([profile_json("normal"), '{"caption": "a red box moves right"}'])
     trace = TraceCollector()
     ingest = ingest_video(clip, vlm, trace, {"x": FakeRestorer("x")}, settings=settings_for())
     index = build_index(ingest, ColourEmbedder(), vlm, trace)

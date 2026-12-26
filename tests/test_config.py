@@ -18,13 +18,6 @@ def test_paper_values() -> None:
     assert t.agent.sr_target_long_side == 2048
     assert t.agent.fallback_accept_score == 0.3
     assert t.agent.default_operating_threshold == 0.25
-    assert t.experience.top_k_profiles == 3
-    assert t.experience.harvest_samples_per_dataset == 50
-    assert t.experience.confirm_top_configs == 3
-    assert t.experience.policy_min_count == 10  # design choices, not paper values
-    assert t.experience.policy_margin == 0.02
-    w = t.experience.similarity_weights
-    assert (w.illumination, w.visibility, w.object_scale, w.object_density) == (1.0, 1.0, 0.5, 0.5)
 
 
 def test_video_thresholds() -> None:
@@ -51,7 +44,6 @@ def test_index_and_query_thresholds() -> None:
     assert 0.0 < t.query.region_min_fraction <= 1.0
 
 
-def test_serve_and_monitor_thresholds() -> None:
+def test_serve_thresholds() -> None:
     t = load_settings("local_lite").thresholds
     assert t.serve.ttl_seconds > 0 and t.serve.max_upload_mb > 0
-    assert 0.0 < t.monitor.drift_similarity <= 1.0

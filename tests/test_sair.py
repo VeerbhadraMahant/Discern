@@ -62,7 +62,6 @@ PROMPT_VARIABLES: dict[str, dict[str, object]] = {
     "restorer_select": {
         "profile": '{"scene_label": "fog"}',
         "default": "dehaze",
-        "experience": "Similar scenes (3): dehaze F1 0.52 (n=14) vs none 0.47 (n=14)",
     },
     "image_select": {"profile": '{"scene_label": "fog"}'},
     "sr_select": {
@@ -71,19 +70,19 @@ PROMPT_VARIABLES: dict[str, dict[str, object]] = {
         "height": 480,
         "target": 2048,
         "factor": 4,
-        "experience": "",
     },
 }
 
 
 @pytest.mark.parametrize("name", sorted(PROMPT_VARIABLES))
 def test_prompt_matches_golden_snapshot(name: str) -> None:
-    rendered = load_prompt(name, 1).render(**PROMPT_VARIABLES[name])
-    assert rendered == (SNAPSHOTS / f"{name}.v1.txt").read_text(encoding="utf-8")
+    prompt = load_prompt(name)
+    snapshot = SNAPSHOTS / f"{name}.v{prompt.version}.txt"
+    assert prompt.render(**PROMPT_VARIABLES[name]) == snapshot.read_text(encoding="utf-8")
 
 
 def test_image_select_prompt_uses_paper_criteria() -> None:
-    text = load_prompt("image_select", 1).template
+    text = load_prompt("image_select").template
     for phrase in ("object visibility", "boundary clarity", "structural integrity", "aesthetics"):
         assert phrase in text
     assert "Image A" in text and "Image B" in text
@@ -109,13 +108,6 @@ def test_perception_invalid_falls_back_to_stats() -> None:
 # ---- restorer_select --------------------------------------------------------------------------
 
 
-def test_restorer_select_experience_is_injected() -> None:
-    vlm = FakeVLM([dehaze_choice()])
-    out = restorer_select(vlm, TraceCollector(), make_profile("fog"), experience="EXP-TABLE")
-    assert out.restorer == "dehaze"
-    assert "EXP-TABLE" in vlm.prompts[0]
-
-
 def test_restorer_select_vlm_may_pick_none() -> None:
     out = restorer_select(FakeVLM(['{"restorer": "none"}']), TraceCollector(), make_profile())
     assert out.restorer == "none"
@@ -135,53 +127,11 @@ def test_restorer_select_rejects_unmapped_restorer() -> None:
     assert trace.events[-1].fallback_used is True
 
 
-@pytest.mark.parametrize("label", ["normal", "underwater"])
-def test_restorer_select_unmapped_scenes_skip_the_vlm(label: str) -> None:
+def test_restorer_select_unmapped_scene_skips_the_vlm() -> None:
     vlm = FakeVLM([])
     trace = TraceCollector()
-    assert restorer_select(vlm, trace, make_profile(label)).restorer == "none"
+    assert restorer_select(vlm, trace, make_profile("normal")).restorer == "none"
     assert vlm.prompts == [] and len(trace.events) == 1
-
-
-EVIDENCE = "Similar scenes (3): lowlight F1 0.39 (n=100) vs none 0.37 (n=100)"
-SR_EVIDENCE = "Similar scenes (3): off F1 0.76 (n=50) vs auto F1 0.70 (n=50)"
-
-
-def test_sr_select_v2_prompt_matches_golden_snapshot() -> None:
-    rendered = load_prompt("sr_select", 2).render(
-        profile='{"scene_label": "fog"}',
-        width=640,
-        height=480,
-        target=2048,
-        factor=4,
-        experience=SR_EVIDENCE,
-    )
-    assert rendered == (SNAPSHOTS / "sr_select.v2.txt").read_text(encoding="utf-8")
-
-
-def test_sr_select_uses_v2_prompt_only_when_experience_is_given() -> None:
-    img = small_image()
-    plain, informed = FakeVLM(['{"factor": "off"}']), FakeVLM(['{"factor": "off"}'])
-    sr_select(plain, TraceCollector(), img, make_profile(), 2048)
-    sr_select(informed, TraceCollector(), img, make_profile(), 2048, SR_EVIDENCE)
-    assert "Measured evidence" not in plain.prompts[0]
-    assert SR_EVIDENCE in informed.prompts[0] and "primary basis" in informed.prompts[0]
-
-
-def test_image_select_v2_prompt_matches_golden_snapshot() -> None:
-    rendered = load_prompt("image_select", 2).render(
-        profile='{"scene_label": "fog"}', experience=EVIDENCE
-    )
-    assert rendered == (SNAPSHOTS / "image_select.v2.txt").read_text(encoding="utf-8")
-
-
-def test_image_select_uses_v2_prompt_only_when_experience_is_given() -> None:
-    img = small_image()
-    plain, informed = FakeVLM([RESTORED]), FakeVLM([RESTORED])
-    image_select(plain, TraceCollector(), make_profile(), img, img)
-    image_select(informed, TraceCollector(), make_profile(), img, img, EVIDENCE)
-    assert "Past experience" not in plain.prompts[0] and EVIDENCE not in plain.prompts[0]
-    assert EVIDENCE in informed.prompts[0]
 
 
 # ---- image_select -----------------------------------------------------------------------------

@@ -1,5 +1,6 @@
-"""Query executors (system-design 5.5): every Fact is computed in code from tracks. Detection and
-tracking are never run here; the caller supplies a `TrackProvider` for scans that must run."""
+"""Query executors (system-design 5.5): every Fact is computed in code from tracks. Road users and
+safety events come from the safety report. Detection and tracking are never run here; the caller
+supplies a `TrackProvider` for scans that must run."""
 
 import itertools
 import math
@@ -10,17 +11,21 @@ from discern.agent.nodes.attribute_check import attribute_check
 from discern.config.settings import QueryThresholds, Settings
 from discern.index.video_index import Segment, VideoIndex, retrieve
 from discern.models.roles import VLM, Embedder
+from discern.query.road import distinct, road_tracks, safety_findings
 from discern.query.schemas import (
+    AttributeConstraint,
     ConversationState,
     Facts,
     Operation,
     PairFact,
     Predicate,
     QueryPlan,
+    QueryType,
     Region,
     TimeRange,
     TrackFact,
 )
+from discern.road.schemas import SafetyReport
 from discern.trace import TraceCollector
 from discern.video.types import Track
 from discern.vision.boxes import Box, intersection
@@ -32,13 +37,14 @@ TrackProvider = Callable[[Sequence[str], Sequence[Segment] | None], list[Track]]
 
 @dataclass(frozen=True)
 class Services:
-    index: VideoIndex
+    index: Callable[[], VideoIndex]  # built by the first question that needs it
     embedder: Embedder
     vlm: VLM
     trace: TraceCollector
     settings: Settings
     frame_size: tuple[int, int]  # (width, height) of original frames
     detect: TrackProvider
+    report: SafetyReport | None = None  # None: every target is searched for
 
 
 @dataclass
@@ -143,16 +149,22 @@ def _filter_region(
     ]
 
 
-def _scan(
-    targets: Sequence[str], services: Services, use_retrieval: bool
-) -> list[Track]:
-    """Accepted tracks for `targets`. With retrieval, scan the best segments first and fall back
-    to a full scan when they yield nothing (system-design 5.4)."""
+def _scan(targets: Sequence[str], services: Services, use_retrieval: bool) -> list[Track]:
+    """Accepted tracks for `targets`: road users from the report, anything else searched for."""
+    if services.report is None:
+        return _search(targets, services, use_retrieval)
+    known, rest = road_tracks(services.report, targets)
+    return known + _search(rest, services, use_retrieval) if rest else known
+
+
+def _search(targets: Sequence[str], services: Services, use_retrieval: bool) -> list[Track]:
+    """Accepted tracks from a new detection. With retrieval, scan the best segments first and fall
+    back to a full scan when they yield nothing (system-design 5.4)."""
     if use_retrieval:
         with services.trace.span("retrieve") as span:
             span.input_summary = f"targets={list(targets)}"
             segments = retrieve(
-                services.index,
+                services.index(),
                 services.embedder,
                 ", ".join(targets),
                 services.settings.thresholds.index.top_segments,
@@ -180,42 +192,54 @@ def _candidates(
         targets, tracks = plan.targets or source.facts.targets, list(source.tracks)
     else:
         targets, tracks = plan.targets, _scan(plan.targets, services, use_retrieval)
-    for constraint in plan.attributes:
-        tracks = _filter_attribute(tracks, constraint.attribute, constraint.value, services, state)
-    if plan.time_range:
+    if plan.time_range:  # before the attributes, which cost a VLM call per track
         window = plan.time_range
         tracks = [t for t in tracks if _overlaps(t, window)]
+    for constraint in plan.attributes:
+        tracks = _filter_attribute(tracks, constraint.attribute, constraint.value, services, state)
     return list(targets), tracks
 
 
 # ---- executors --------------------------------------------------------------------------------
 
 
-def _locate(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
-    targets, tracks = _candidates(plan, services, state, use_retrieval=True)
-    facts = Facts(
-        query_type="locate", targets=targets, count=len(tracks),
+def _track_facts(
+    query_type: QueryType,
+    targets: Sequence[str],
+    tracks: Sequence[Track],
+    services: Services,
+    attributes: Sequence[AttributeConstraint] = (),
+) -> Facts:
+    kinds = {
+        label: distinct(services.report, [t for t in tracks if t.label == label])
+        for label in dict.fromkeys(t.label for t in tracks)
+    }
+    return Facts(
+        query_type=query_type,
+        targets=list(targets),
+        count=distinct(services.report, tracks),
+        kinds=kinds if len(kinds) > 1 else {},
+        matching=", ".join(f"{c.attribute} {c.value}" for c in attributes),
         tracks=[_track_fact(t) for t in tracks],
     )
+
+
+def _locate(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
+    targets, tracks = _candidates(plan, services, state, use_retrieval=True)
+    facts = _track_facts("locate", targets, tracks, services, plan.attributes)
     return Execution(facts, tracks)
 
 
 def _count(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     targets, tracks = _candidates(plan, services, state, use_retrieval=False)
-    facts = Facts(
-        query_type="count", targets=targets, count=len(tracks),
-        tracks=[_track_fact(t) for t in tracks],
-    )
+    facts = _track_facts("count", targets, tracks, services, plan.attributes)
     return Execution(facts, tracks)
 
 
 def _temporal(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     targets, tracks = _candidates(plan, services, state, use_retrieval=True)
-    facts = Facts(
-        query_type="temporal", targets=targets, count=len(tracks),
-        tracks=[_track_fact(t) for t in tracks],
-        time_ranges=[TimeRange(start=t.t_start, end=t.t_end) for t in tracks],
-    )
+    facts = _track_facts("temporal", targets, tracks, services, plan.attributes)
+    facts.time_ranges = [TimeRange(start=t.t_start, end=t.t_end) for t in tracks]
     return Execution(facts, tracks)
 
 
@@ -283,11 +307,11 @@ def _relation(plan: QueryPlan, services: Services, state: ConversationState) -> 
 
 def _describe(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     """Ungrounded: the answer is phrased from shot captions and Facts stay empty."""
-    window = plan.time_range
+    window, index = plan.time_range, services.index()
     lines = [
-        f"- {services.index.captions[s.id]}"
-        for s in services.index.shots
-        if services.index.captions.get(s.id)
+        f"- {index.captions[s.id]}"
+        for s in index.shots
+        if index.captions.get(s.id)
         and (window is None or (s.t_start <= window.end and s.t_end >= window.start))
     ]
     return Execution(Facts(query_type="describe", grounded=False), [], "\n".join(lines))
@@ -319,13 +343,30 @@ def _refine(plan: QueryPlan, services: Services, state: ConversationState) -> Ex
         tracks = _apply(op, tracks, services, state)
         if op.kind == "compare":
             assert op.value is not None
-            compared = {source.id: len(tracks), op.value: len(state.result_sets[op.value].tracks)}
+            other = state.result_sets[op.value].tracks
+            compared = {
+                source.id: distinct(services.report, tracks),
+                op.value: distinct(services.report, other),
+            }
+    facts = _track_facts("refine", source.facts.targets, tracks, services)
+    facts.compared = compared
+    return Execution(facts, tracks)
+
+
+def _safety(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
+    """The report's events. A check that did not run is part of the facts, never a "no"."""
+    assert services.report is not None
+    events, checks = safety_findings(services.report, plan.checks, plan.time_range)
+    involved = {i for e in events for i in e.track_ids}
+    tracks = [t for t in services.report.tracks if t.id in involved]
     facts = Facts(
-        query_type="refine",
-        targets=source.facts.targets,
-        count=len(tracks),
+        query_type="safety",
+        targets=[c.kind.replace("_", " ") for c in checks] if plan.checks else ["safety events"],
+        count=len(events),
         tracks=[_track_fact(t) for t in tracks],
-        compared=compared,
+        time_ranges=[plan.time_range] if plan.time_range else [],
+        events=events,
+        checks=checks,
     )
     return Execution(facts, tracks)
 
@@ -337,6 +378,7 @@ _EXECUTORS: dict[str, Callable[[QueryPlan, Services, ConversationState], Executi
     "relation": _relation,
     "describe": _describe,
     "refine": _refine,
+    "safety": _safety,
 }
 
 

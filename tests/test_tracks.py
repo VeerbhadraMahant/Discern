@@ -1,7 +1,7 @@
 import numpy as np
 
 from discern.models.roles import Detection, Image
-from discern.video.tracks import MAX_CROPS, BoxInterpolator, TrackBuilder, merge_tracks
+from discern.video.tracks import MAX_CROPS, TrackBuilder, merge_tracks
 from discern.video.types import SampledFrame, Track
 from discern.vision.boxes import Box
 from tests.synth_video import (
@@ -38,11 +38,11 @@ def build(frames: list[SampledFrame], channel: int = 0) -> list[Track]:
     return builder.tracks()
 
 
-def moving(n: int, first: int = 0, colour: tuple[int, int, int] = RED, y: int = 30) -> list[
-    SampledFrame
-]:
+def moving(
+    n: int, first: int = 0, colour: tuple[int, int, int] = RED, y: int = 30, x: int = 10
+) -> list[SampledFrame]:
     return [
-        frame(first + i, frame_with_box((10 + 4 * i, y, 34 + 4 * i, y + 32), colour))
+        frame(first + i, frame_with_box((x + 4 * i, y, x + 24 + 4 * i, y + 32), colour))
         for i in range(n)
     ]
 
@@ -67,6 +67,13 @@ def test_two_objects_make_two_tracks() -> None:
     for f in both:
         builder.update(f, detect(f.image, 0) + detect(f.image, 2))
     assert len(builder.tracks()) == 2
+
+
+def test_a_track_never_jumps_from_a_rider_to_the_vehicle() -> None:
+    builder = TrackBuilder(VIDEO, FPS, THRESHOLDS.grouping.alpha)
+    for i, f in enumerate(moving(12)):  # the detector finds the rider, then only the vehicle
+        builder.update(f, detect(f.image, label="person" if i < 6 else "motorcycle"))
+    assert sorted(t.label for t in builder.tracks()) == ["motorcycle", "person"]
 
 
 def test_track_boxes_are_in_original_coordinates() -> None:
@@ -97,29 +104,17 @@ def test_new_shot_starts_independent_tracks() -> None:
     assert len(builder.tracks()) == 2
 
 
-def test_box_interpolation_between_samples() -> None:
-    track = Track(
-        id=1,
-        frames={0: Box(0, 0, 10, 10), 5: Box(10, 20, 20, 30)},
-        timestamps={0: 0.0, 5: 1.0},
-        scores={0: 0.9, 5: 0.9},
-        label="car",
-    )
-    at = BoxInterpolator(track)
-    assert at(0.5) == Box(5, 10, 15, 20)
-    assert at(0.0) == Box(0, 0, 10, 10)
-    assert at(-0.1) is None
-    assert at(1.2) is None
-
-
 # ---- re-identification ------------------------------------------------------------------------
 
 
-def broken_track_frames(gap: int, second: tuple[int, int, int] = RED) -> list[SampledFrame]:
-    """A red box, `gap` empty frames, then a box of the `second` colour."""
+def broken_track_frames(
+    gap: int, second: tuple[int, int, int] = RED, x: int = 30
+) -> list[SampledFrame]:
+    """A red box, `gap` empty frames, then a box of the `second` colour starting at `x`
+    (30 is where the first box vanished)."""
     first = moving(6)
     empty = [frame(6 + i, background()) for i in range(gap)]
-    return [*first, *empty, *moving(6, first=6 + gap, colour=second, y=34)]
+    return [*first, *empty, *moving(6, first=6 + gap, colour=second, y=34, x=x)]
 
 
 def test_tracker_alone_fragments_a_track_after_a_long_gap() -> None:
@@ -136,6 +131,18 @@ def test_reid_merges_a_track_broken_by_a_short_gap() -> None:
     assert len(merged[0].best_crops) == MAX_CROPS
 
 
+def test_reid_follows_an_object_that_kept_moving_while_hidden() -> None:
+    tracks = build(broken_track_frames(gap=5, x=30 + 4 * 6))
+    assert len(tracks) == 2
+    assert len(merge_tracks(tracks, ColourEmbedder(), VIDEO)) == 1
+
+
+def test_reid_keeps_a_lookalike_in_another_place_apart() -> None:
+    tracks = build(broken_track_frames(gap=5, x=100))
+    assert len(tracks) == 2
+    assert len(merge_tracks(tracks, ColourEmbedder(), VIDEO)) == 2
+
+
 def test_reid_keeps_different_looking_objects_apart() -> None:
     # detect red and blue boxes with their own channel detectors
     builder = TrackBuilder(VIDEO, FPS, THRESHOLDS.grouping.alpha)
@@ -150,6 +157,12 @@ def test_reid_does_not_bridge_gaps_longer_than_the_maximum() -> None:
     tracks = build(broken_track_frames(gap=15))  # 3 s > reid_max_gap_seconds
     assert len(tracks) == 2
     assert len(merge_tracks(tracks, ColourEmbedder(), VIDEO)) == 2
+
+
+def test_reid_does_not_join_tracks_across_a_cut() -> None:
+    a, b = build(broken_track_frames(gap=5))
+    assert len(merge_tracks([a, b], ColourEmbedder(), VIDEO, [b.t_start])) == 2
+    assert len(merge_tracks([a, b], ColourEmbedder(), VIDEO, [b.t_end])) == 1
 
 
 def test_reid_requires_matching_labels() -> None:

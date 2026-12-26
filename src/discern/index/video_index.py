@@ -65,9 +65,7 @@ def build_index(
     ingest: VideoIngest, embedder: Embedder, vlm: VLM, trace: TraceCollector
 ) -> VideoIndex:
     """Embed every sampled frame (after each shot's restoration plan) and caption each shot's
-    keyframe. One pass over the video; only keyframes are kept in memory."""
-    keyframes: dict[int, Image] = {}
-    wanted = {s.keyframe_index: s.id for s in ingest.shots}
+    keyframe, cleaned if it was."""
     times: list[float] = []
     chunks: list[Embeddings] = []
     batch: list[Image] = []
@@ -76,16 +74,14 @@ def build_index(
         for _, frame in ingest.frames():
             times.append(frame.time)
             batch.append(frame.image)
-            if frame.index in wanted:
-                keyframes[wanted[frame.index]] = frame.image.copy()
             if len(batch) == EMBED_BATCH:
                 chunks.append(embedder.embed_images(batch))
                 batch = []
         if batch:
             chunks.append(embedder.embed_images(batch))
         captions = {
-            shot.id: caption(vlm, trace, keyframes[shot.id]) if shot.id in keyframes else ""
-            for shot in ingest.shots
+            shot_id: caption(vlm, trace, before if after is None else after)
+            for shot_id, (before, after) in ingest.previews.items()
         }
         span.decision = f"{len(times)} frames, {sum(1 for c in captions.values() if c)} captions"
     embeddings = _normalise(np.concatenate(chunks)) if chunks else np.zeros((0, 0), np.float32)

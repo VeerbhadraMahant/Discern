@@ -39,6 +39,19 @@ def test_clip_without_cuts_is_one_shot(tmp_path: Path) -> None:
     assert shots[0].t_start == 0.0
 
 
+def test_something_filling_the_view_for_a_moment_is_not_a_cut(tmp_path: Path) -> None:
+    # as when a pedestrian is thrown across the lens: the same scene goes on afterwards
+    scene, other = (
+        np.random.default_rng(seed).integers(0, 256, (24, 40, 3), np.uint8)
+        .repeat(16, axis=0).repeat(16, axis=1) for seed in (0, 1)
+    )
+    blocked = np.full_like(scene, 235)
+    clip = write_clip(tmp_path / "blocked.mp4", [scene] * 20 + [blocked] * 2 + [scene] * 20)
+    assert len(shots_of(clip)) == 1
+    clip = write_clip(tmp_path / "cut.mp4", [scene] * 20 + [blocked] * 2 + [other] * 20)
+    assert len(shots_of(clip)) == 2
+
+
 def test_min_shot_seconds_suppresses_a_cut_right_after_the_start(tmp_path: Path) -> None:
     frames = moving_box_frames(4) + moving_box_frames(36, colour=BLUE, bg=background(5, 200))
     clip = write_clip(tmp_path / "early.mp4", frames, fps=10)

@@ -27,10 +27,10 @@ REFINE = (
 
 
 def test_prompt_matches_golden_snapshot() -> None:
-    rendered = load_prompt("query_parse", 1).render(
+    rendered = load_prompt("query_parse", 2).render(
         question="how many of them are red?", results=RESULTS_LINE
     )
-    assert rendered == (SNAPSHOTS / "query_parse.v1.txt").read_text(encoding="utf-8")
+    assert rendered == (SNAPSHOTS / "query_parse.v2.txt").read_text(encoding="utf-8")
 
 
 def test_new_question_becomes_a_plan_carrying_the_raw_question() -> None:

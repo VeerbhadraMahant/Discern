@@ -5,10 +5,11 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
+from discern.road.schemas import Check, EventKind, SafetyEvent
 from discern.video.types import Track
 from discern.vision.boxes import Box
 
-QueryType = Literal["locate", "count", "temporal", "relation", "describe", "refine"]
+QueryType = Literal["locate", "count", "temporal", "relation", "describe", "refine", "safety"]
 Predicate = Literal["near", "left_of", "right_of", "above", "below", "overlapping"]
 OperationKind = Literal[
     "filter_attribute", "filter_time", "filter_region", "count", "show", "compare"
@@ -70,6 +71,7 @@ class QueryPlan(BaseModel):
     time_range: TimeRange | None = None
     source_result_set: str | None = None
     operations: list[Operation] = Field(default_factory=list)
+    checks: list[EventKind] = Field(default_factory=list)  # safety: empty means every check
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -104,11 +106,15 @@ class Facts(BaseModel):
     grounded: bool = True
     targets: list[str] = Field(default_factory=list)
     count: int | None = None
+    kinds: dict[str, int] = Field(default_factory=dict)  # label -> count, when there are several
+    matching: str = ""  # the attribute constraints the tracks had to meet, for example "color red"
     tracks: list[TrackFact] = Field(default_factory=list)
     time_ranges: list[TimeRange] = Field(default_factory=list)
     pairs: list[PairFact] = Field(default_factory=list)
     relation: str | None = None  # for example "person left_of car"
     compared: dict[str, int] = Field(default_factory=dict)  # result set id -> track count
+    events: list[SafetyEvent] = Field(default_factory=list)  # safety: most urgent first
+    checks: list[Check] = Field(default_factory=list)  # safety: whether each asked check ran
 
 
 class ResultSet(BaseModel):

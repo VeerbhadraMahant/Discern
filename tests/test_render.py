@@ -1,106 +1,64 @@
-import json
+from fractions import Fraction
 from pathlib import Path
 
 import av
-import numpy as np
 import pytest
 
 from discern.video.io import iter_sampled_frames, probe
-from discern.video.render import render_video, tracks_to_json
-from discern.video.types import Track
-from discern.vision.boxes import Box
-from tests.synth_video import background, moving_box_frames, write_clip
+from discern.video.render import plays_in_browser, transcode
+from tests.synth_video import SIZE, find_box, moving_box_frames, write_clip
 
 
-def sample_track(status: str = "accepted") -> Track:
-    # box on sampled frames 0 and 10 (0.0 s and 1.0 s); interpolated in between
-    return Track(
-        id=4,
-        frames={0: Box(20, 20, 60, 60), 10: Box(60, 20, 100, 60)},
-        timestamps={0: 0.0, 10: 1.0},
-        scores={0: 0.9, 10: 0.8},
-        label="car",
-        status=status,  # type: ignore[arg-type]
-        rationale="clear",
-    )
+def write_with(codec: str, path: Path, pix_fmt: str = "yuv420p") -> Path:
+    with av.open(str(path), "w") as out:
+        stream = out.add_stream(codec, rate=Fraction(10, 1))
+        stream.width, stream.height, stream.pix_fmt = *SIZE, pix_fmt
+        for image in moving_box_frames(10):
+            out.mux(stream.encode(av.VideoFrame.from_ndarray(image, format="rgb24")))
+        out.mux(stream.encode())
+    return path
 
 
-def decode(path: Path) -> list[np.ndarray]:
-    with av.open(str(path)) as container:
-        return [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
+@pytest.mark.parametrize(
+    ("codec", "name", "pix_fmt", "plays"),
+    [
+        ("libx264", "a.mp4", "yuv420p", True),
+        ("libx264", "a.mov", "yuv420p", False),  # served as video/quicktime
+        ("libx264", "b.mp4", "yuv444p", False),
+        ("libvpx-vp9", "a.webm", "yuv420p", True),
+        ("libsvtav1", "c.mp4", "yuv420p", True),
+        ("libx265", "d.mp4", "yuv420p", False),
+        ("mpeg4", "e.mp4", "yuv420p", False),
+    ],
+)
+def test_only_browser_codecs_are_served_as_uploaded(
+    tmp_path: Path, codec: str, name: str, pix_fmt: str, plays: bool
+) -> None:
+    if codec not in av.codecs_available:
+        pytest.skip(f"this PyAV build cannot write {codec}")
+    assert plays_in_browser(write_with(codec, tmp_path / name, pix_fmt)) is plays
 
 
-def test_render_produces_a_decodable_video_with_the_same_frame_count(tmp_path: Path) -> None:
-    src = write_clip(tmp_path / "src.mp4", [background()] * 20, fps=10)
+def test_transcoding_gives_a_browser_file_with_the_same_picture_at_the_same_times(
+    tmp_path: Path,
+) -> None:
+    # variable frame rate: a stall of 1.5 s before frame 10
+    times = [100 * i for i in range(10)] + [2400 + 100 * i for i in range(10)]
+    src = write_clip(tmp_path / "a.mov", moving_box_frames(20), pix_fmt="yuv444p", times_ms=times)
     dst = tmp_path / "out.mp4"
-    assert render_video(src, [sample_track()], dst) == 20
-    frames = decode(dst)
-    assert len(frames) == 20
-    info = probe(dst)
-    assert (info.width, info.height, info.fps) == (160, 96, pytest.approx(10.0))
+    transcode(src, dst, 1280)
+    assert plays_in_browser(dst)
+    before, after = (list(iter_sampled_frames(p, 50.0, 1280)) for p in (src, dst))
+    assert len(before) == len(after) == 20
+    for a, b in zip(before, after, strict=True):
+        assert b.time == pytest.approx(a.time, abs=2e-3)
+        box_a, box_b = find_box(a.image), find_box(b.image)
+        assert box_a is not None and box_b is not None
+        assert tuple(box_b) == pytest.approx(tuple(box_a), abs=3)
 
 
-def test_render_draws_the_interpolated_box_only_while_the_track_exists(tmp_path: Path) -> None:
-    src = write_clip(tmp_path / "src.mp4", [background(level=60)] * 20, fps=10)
-    dst = tmp_path / "out.mp4"
-    render_video(src, [sample_track()], dst)
-    frames = decode(dst)
-
-    def coloured(frame: np.ndarray) -> int:  # pixels near track 4's magenta
-        return int((np.abs(frame.astype(int) - (220, 80, 220)).sum(axis=2) < 90).sum())
-
-    assert coloured(frames[0]) > 50  # outline at t = 0
-    assert coloured(frames[5]) > 50  # interpolated at t = 0.5
-    assert coloured(frames[15]) == 0  # track ended at t = 1.0
-
-
-def test_rejected_tracks_are_not_drawn(tmp_path: Path) -> None:
-    src = write_clip(tmp_path / "src.mp4", [background(level=60)] * 10, fps=10)
-    plain, drawn = tmp_path / "plain.mp4", tmp_path / "drawn.mp4"
-    render_video(src, [sample_track("rejected")], plain)
-    render_video(src, [sample_track()], drawn)
-    a, b = decode(plain)[0], decode(drawn)[0]
-    box_region = (slice(18, 24), slice(20, 60))
-    assert np.abs(a[box_region].astype(int) - b[box_region].astype(int)).mean() > 5
-    ref = decode(src)[0]
-    assert np.abs(a[60:90].astype(int) - ref[60:90].astype(int)).mean() < 6  # no box drawn
-
-
-def test_render_without_tracks_keeps_the_frame_count(tmp_path: Path) -> None:
-    src = write_clip(tmp_path / "src.mp4", [background()] * 5, fps=10)
-    assert render_video(src, [], tmp_path / "out.mp4") == 5
-
-
-def test_tracks_to_json_round_trips_without_crops() -> None:
-    data = json.loads(tracks_to_json([sample_track()]))
-    assert data[0]["id"] == 4
-    assert data[0]["label"] == "car"
-    assert data[0]["status"] == "accepted"
-    assert data[0]["frames"]["10"] == [60.0, 20.0, 100.0, 60.0]
-    assert data[0]["timestamps"]["10"] == 1.0
-    assert (data[0]["t_start"], data[0]["t_end"]) == (0.0, 1.0)
-    assert "best_crops" not in data[0]
-
-
-def test_sampled_frames_of_rendered_video_still_decode(tmp_path: Path) -> None:
-    src = write_clip(tmp_path / "src.mp4", moving_box_frames(20), fps=10)
-    dst = tmp_path / "out.mp4"
-    render_video(src, [sample_track()], dst)
-    assert len(list(iter_sampled_frames(dst, 5.0, 1280))) == 10
-
-
-def test_render_handles_odd_dimensions_and_variable_frame_rate(tmp_path: Path) -> None:
-    # 161x95 cannot be yuv420p: the clip is yuv444p, the output is cut to 160x94
-    times = [100 * i for i in range(10)] + [2500 + 100 * i for i in range(10)]
-    frames = [background(0, 60, (161, 95))] * 20
-    src = write_clip(tmp_path / "odd_vfr.mp4", frames, fps=10, times_ms=times, pix_fmt="yuv444p")
-    dst = tmp_path / "out.mp4"
-    track = sample_track().model_copy(
-        update={"timestamps": {0: 0.0, 10: 2.5}}  # frame 10 is the first after the stall
-    )
-    assert render_video(src, [track], dst) == 20
-    out = decode(dst)
-    assert len(out) == 20
-    assert out[0].shape == (94, 160, 3)
-    # frame 9 is at 0.9 s, still inside the first track segment (0.0 s to 2.5 s)
-    assert int((np.abs(out[9].astype(int) - (220, 80, 220)).sum(axis=2) < 90).sum()) > 50
+def test_transcoding_downscales_to_even_sides(tmp_path: Path) -> None:
+    src = write_clip(tmp_path / "a.mov", moving_box_frames(5))
+    transcode(src, tmp_path / "out.mp4", 90)
+    info = probe(tmp_path / "out.mp4")
+    assert (info.width, info.height) == (90, 54)

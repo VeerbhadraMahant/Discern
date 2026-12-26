@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-SceneLabel = Literal["normal", "fog", "rain", "underwater", "low_light", "noise"]
+SceneLabel = Literal["normal", "fog", "rain", "low_light", "noise"]
 Illumination = Literal["dark", "dim", "normal", "bright"]
 Visibility = Literal["clear", "moderate", "poor"]
 ObjectScale = Literal["small", "medium", "large", "mixed"]
@@ -21,7 +21,7 @@ class SceneProfile(BaseModel):
 
     @property
     def key(self) -> str:
-        """Discrete profile key used for experience retrieval."""
+        """Discrete form of the profile, recorded in plans and traces."""
         return "|".join(
             (
                 self.scene_label,
@@ -55,19 +55,6 @@ class ShotPlan(BaseModel):
     decisions: list[str] = Field(default_factory=list)
 
 
-class DetectorInfo(BaseModel):
-    """One catalog entry shown to the detector_select prompt."""
-
-    name: str
-    capabilities: str
-    speed_class: Literal["fast", "slow"]
-
-
-class DetectorChoice(BaseModel):
-    detectors: list[str]
-    rationale: str = ""
-
-
 class AdjudicationChoice(BaseModel):
     candidate: int | None = None  # 1-based candidate number
     label: str | None = None
@@ -79,6 +66,14 @@ class TrackAdjudication(BaseModel):
     accept: bool
     label: str | None = None
     rationale: str = ""
+
+
+class CrashCheck(BaseModel):
+    what_happens: str = ""  # said before deciding; empty when the model gave no usable answer
+    hit: bool = False
+    hit_frame: int | None = Field(
+        default=None, description="number of the frame in which contact is first visible"
+    )
 
 
 class ShotCaption(BaseModel):

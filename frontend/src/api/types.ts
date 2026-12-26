@@ -1,41 +1,24 @@
-/** TypeScript mirror of frontend/API.md. */
-
-export interface TraceEvent {
-  node: string;
-  started_at: number | string;
-  duration_ms: number;
-  gpu_ms: number | null;
-  prompt_version: string | null;
-  input_summary: string;
-  decision: string;
-  rationale: string;
-  fallback_used: boolean;
-}
-
-export interface Limits {
-  max_upload_mb: number;
-  max_video_seconds: number;
-  max_queries: number;
-  ttl_seconds: number;
-  max_pixels: number;
-}
-
-export interface ModelInfo {
-  role: string;
-  name: string;
-  license: string;
-}
+/** Shapes of the v2 contract, see frontend/API.md. */
+export type MediaKind = "image" | "video";
+export type RoadClass = "person" | "bicycle" | "motorcycle" | "car" | "auto_rickshaw" | "bus" | "truck" | "animal";
+export type EventKind =
+  | "possible_collision"
+  | "near_miss"
+  | "no_helmet"
+  | "overloaded_two_wheeler"
+  | "person_on_road"
+  | "wrong_way"
+  | "stopped_vehicle";
+export type Certainty = "likely" | "review";
+export type Box = [number, number, number, number];
 
 export interface InfoResponse {
   ok: true;
   profile: string;
-  limits: Limits;
-  models: ModelInfo[];
+  limits: { max_upload_mb: number; max_video_seconds: number; max_queries: number; ttl_seconds: number; max_pixels: number };
+  models: { role: string; name: string; license: string }[];
   measured_gpu_seconds: number | null;
-  memory_version: string | null;
 }
-
-export type MediaKind = "image" | "video";
 
 export interface UploadResponse {
   ok: true;
@@ -45,98 +28,91 @@ export interface UploadResponse {
   size_bytes: number;
 }
 
-export interface SceneProfile {
-  scene_label: string;
-  illumination: string;
-  visibility: string;
-  object_scale: string;
-  object_density: string;
-  confidence: number;
+export interface Track {
+  id: number;
+  label: RoadClass | (string & {});
+  t_start: number;
+  t_end: number;
+  mean_score: number;
+  times: number[];
+  boxes: Box[];
+  crop_url: string | null;
+  riders: number | null;
+  bare_heads: number | null;
 }
 
-export interface Plan {
-  restorer: string;
-  use_restored: boolean;
-  sr_factor: number | null;
-  decisions: string[];
+export interface SafetyEvent {
+  id: number;
+  kind: EventKind;
+  certainty: Certainty;
+  t_start: number;
+  t_end: number;
+  t_peak: number;
+  track_ids: number[];
+  measurements: Record<string, number>;
+  reason: string;
+  thumb_url: string | null;
 }
 
-export interface CleanResponse {
-  ok: true;
-  original_url: string;
-  cleaned_url: string;
-  /** Haze-free picture for display; the same as cleaned_url when there is no haze. */
-  view_url: string;
-  /** Which image detection runs on. */
-  detection_image: "original" | "restored";
-  profile: SceneProfile;
-  plan: Plan;
-  events: TraceEvent[];
-}
-
-export interface Detection {
-  label: string;
-  score: number;
-  box: [number, number, number, number];
-  detector: string;
-}
-
-export interface DetectResponse {
-  ok: true;
-  annotated_url: string;
-  detections: Detection[];
-  events: TraceEvent[];
+export interface Check {
+  kind: EventKind;
+  ran: boolean;
+  reason: string;
 }
 
 export interface Shot {
-  id: number | string;
+  id: number;
   t_start: number;
   t_end: number;
-  profile: SceneProfile;
-  plan: Plan;
-  before_url: string;
-  after_url: string;
+  scene_label: string;
+  illumination: string;
+  visibility: string;
+  restorer: string;
+  used_restored: boolean;
+  before_url: string | null;
+  after_url: string | null;
 }
 
-export interface IngestProgress {
+export interface TraceEvent {
+  node: string;
+  started_at: string;
+  duration_ms: number;
+  gpu_ms: number;
+  prompt_version: string | null;
+  input_summary: string;
+  decision: string;
+  rationale: string;
+  fallback_used: boolean;
+}
+
+export interface Report {
+  ok: true;
+  stage: "done";
+  kind: MediaKind;
+  media_url: string;
+  poster_url: string | null;
+  duration: number;
+  fps: number;
+  width: number;
+  height: number;
+  analysed_fps: number;
+  camera: { kind: "fixed" | "moving" | "unknown"; median_shift: number };
+  counts: Partial<Record<RoadClass, number>>;
+  checks: Check[];
+  events: SafetyEvent[];
+  tracks: Track[];
+  shots: Shot[];
+  seconds: number;
+  trace: TraceEvent[];
+}
+
+export interface AnalyseProgress {
   ok: true;
   stage: "progress";
   progress: number;
   message: string;
 }
-
-export interface IngestDone {
-  ok: true;
-  stage: "done";
-  duration: number;
-  fps: number;
-  width: number;
-  height: number;
-  shots: Shot[];
-  video_url: string;
-  events: TraceEvent[];
-}
-
-export type IngestEvent = IngestProgress | IngestDone;
-
-export type TrackStatus = "accepted" | "rejected";
-
-export interface Track {
-  id: number;
-  label: string;
-  t_start: number;
-  t_end: number;
-  n_frames: number;
-  mean_score: number;
-  status: TrackStatus;
-  rationale: string;
-  crop_url: string | null;
-}
-
-export interface Evidence {
-  tracks: Track[];
-  summary: string;
-}
+export type AnalyseMessage = AnalyseProgress | Report;
 
 export interface AskResponse {
   ok: true;
@@ -144,54 +120,30 @@ export interface AskResponse {
   grounded: boolean;
   clarification: boolean;
   result_set_id: string | null;
-  evidence: Evidence;
-  events: TraceEvent[];
+  track_ids: number[];
+  event_ids: number[];
+  extra_tracks: Track[];
+  trace: TraceEvent[];
 }
-
-export interface AnnotatedVideoResponse {
-  ok: true;
-  video_url: string;
-}
-
-export interface TraceResponse {
-  ok: true;
-  events: TraceEvent[];
-}
-
-export type Verdict = "correct" | "wrong" | "missing";
 
 export interface FeedbackRequest {
   session_id: string;
-  result_set_id: string;
-  track_id: number | null;
-  verdict: Verdict;
+  event_id: number | null;
+  verdict: "correct" | "wrong" | "missing";
   note: string;
   retain_media: boolean;
 }
 
-export interface OkResponse {
-  ok: true;
+export interface SampleReport extends Report {
+  source: { title: string; author: string; license: string; license_url: string; url: string };
+  asks: (AskResponse & { question: string })[];
 }
 
-export interface ErrorResponse {
-  ok: false;
-  error: string;
-}
-
-/** The contract every backend (Gradio or mock) implements. */
 export interface DiscernClient {
-  /** True only for the built-in demo client. */
-  readonly isMock: boolean;
-  /** Human-readable host, for the connection status. */
-  readonly host: string;
   info(): Promise<InfoResponse>;
   upload(file: File): Promise<UploadResponse>;
-  clean(sid: string): Promise<CleanResponse>;
-  detect(sid: string, targets: string): Promise<DetectResponse>;
-  ingest(sid: string): AsyncGenerator<IngestEvent, void, void>;
-  ask(sid: string, question: string): Promise<AskResponse>;
-  annotatedVideo(sid: string, resultSetId: string): Promise<AnnotatedVideoResponse>;
-  trace(sid: string): Promise<TraceResponse>;
-  feedback(req: FeedbackRequest): Promise<OkResponse>;
-  cleanup(sid: string): Promise<OkResponse>;
+  analyse(sessionId: string): AsyncGenerator<AnalyseMessage, void, void>;
+  ask(sessionId: string, question: string): Promise<AskResponse>;
+  feedback(req: FeedbackRequest): Promise<{ ok: true }>;
+  cleanup(sessionId: string): Promise<{ ok: true }>;
 }

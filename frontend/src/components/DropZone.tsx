@@ -1,89 +1,102 @@
 import { UploadSimple } from "@phosphor-icons/react";
 import { useId, useState } from "react";
-import type { DragEvent } from "react";
-import type { Limits } from "../api/types";
-import { formatBytes } from "../lib/format";
-import { Field } from "./ui";
+import type { InfoResponse } from "../api/types";
+import { formatBytes, formatTime } from "../lib/format";
 
-/** Default ceiling used only until `info` has told us the real limit. */
-export function validateFile(file: File, limits: Pick<Limits, "max_upload_mb"> | null): string | null {
-  const isImage = file.type.startsWith("image/");
-  const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|mkv)$/i.test(file.name);
-  if (!isImage && !isVideo) {
-    return `"${file.name}" is not an image or a video. Choose a JPEG, PNG, WebP, MP4 or similar file.`;
+type Limits = InfoResponse["limits"];
+
+/** The types the analyser takes (serve/session.py). */
+const VIDEO = /\.(mp4|mov|webm)$/i;
+const IMAGE = /\.(jpe?g|png|webp)$/i;
+
+/** Length of a local video, or null when this browser cannot read it: the server then decides. */
+function readDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    const done = (seconds: number | null) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(seconds);
+    };
+    const timer = setTimeout(() => done(null), 3000);
+    video.preload = "metadata";
+    video.onloadedmetadata = () => done(Number.isFinite(video.duration) ? video.duration : null);
+    video.onerror = () => done(null);
+    video.src = url;
+  });
+}
+
+/** What is wrong with a file and what to do about it, before anything is uploaded. */
+export async function checkFile(file: File, limits: Limits | null, duration = readDuration): Promise<string | null> {
+  const isVideo = VIDEO.test(file.name);
+  if (!isVideo && !IMAGE.test(file.name)) return `${file.name} cannot be read here. Choose an MP4, MOV, WebM, JPEG, PNG or WebP file.`;
+  if (file.size === 0) return `${file.name} is empty. Choose another file.`;
+  if (!limits) return null;
+  if (file.size > limits.max_upload_mb * 1024 * 1024) {
+    return `${file.name} is ${formatBytes(file.size)} and the limit is ${limits.max_upload_mb} MB. Trim it, or export it at a lower resolution.`;
   }
-  if (limits && file.size > limits.max_upload_mb * 1024 * 1024) {
-    return `"${file.name}" is ${formatBytes(file.size)}, over the ${limits.max_upload_mb} MB limit. Choose a smaller file or trim the video.`;
+  const seconds = isVideo ? await duration(file) : null;
+  if (seconds !== null && seconds > limits.max_video_seconds + 0.5) {
+    return `${file.name} is ${formatTime(seconds)} long and the limit is ${formatTime(limits.max_video_seconds)}. Trim it to the part you care about.`;
   }
-  if (file.size === 0) return `"${file.name}" is empty. Choose a different file.`;
   return null;
 }
 
-export function DropZone({
-  limits,
-  disabled,
-  onFile,
-}: {
-  limits: Limits | null;
-  disabled?: boolean;
-  onFile: (file: File) => void;
-}) {
+/** Lives on the blue sign panel. */
+export function DropZone({ limits, onFile }: { limits: Limits | null; onFile: (file: File) => void }) {
   const id = useId();
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState(false);
 
-  const accept = (file: File | undefined) => {
+  const accept = async (file: File | undefined) => {
     if (!file) return;
-    const problem = validateFile(file, limits);
+    const problem = await checkFile(file, limits);
     setError(problem);
     if (!problem) onFile(file);
   };
 
-  const onDrop = (e: DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    setOver(false);
-    if (!disabled) accept(e.dataTransfer.files[0]);
-  };
-
   return (
-    <Field
-      id={id}
-      label="Media file"
-      error={error}
-      helper={
-        limits
-          ? `Images or videos, up to ${limits.max_upload_mb} MB. Videos up to ${limits.max_video_seconds} seconds.`
-          : "Images or videos. Limits load once the app connects."
-      }
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        void accept(e.dataTransfer.files[0]);
+      }}
+      className={`flex flex-col items-center gap-3 rounded-plate border-2 border-dashed border-sheet p-5 text-center transition-colors duration-150 ${over ? "bg-blue-dark" : ""}`}
     >
-      <label
-        htmlFor={id}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
-        className={`flex min-h-48 flex-col items-center justify-center gap-3 border border-dashed border-ink bg-bone p-6 text-center ${
-          over ? "outline outline-2 outline-offset-2 outline-ink" : ""
-        } ${disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"} has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ember`}
-      >
-        <UploadSimple size={24} aria-hidden="true" />
-        <span className="max-w-[40ch] type-body-l">Drop an image or video, or choose a file</span>
+      <label htmlFor={id} className="btn text-lg has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-sheet">
+        <UploadSimple size={22} weight="bold" aria-hidden="true" />
+        Open a clip
         <input
           id={id}
           type="file"
-          accept="image/*,video/*"
-          disabled={disabled}
-          aria-describedby={`${id}-help${error ? ` ${id}-err` : ""}`}
-          aria-invalid={error ? true : undefined}
+          accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp"
           className="sr-only"
+          aria-describedby={`${id}-help`}
+          aria-invalid={error !== null}
           onChange={(e) => {
-            accept(e.target.files?.[0]);
+            void accept(e.target.files?.[0]);
             e.target.value = "";
           }}
         />
       </label>
-    </Field>
+      <p id={`${id}-help`} className="text-[15px]">
+        or drop a video or picture here
+        {limits && `. Up to ${limits.max_upload_mb} MB, at most ${formatTime(limits.max_video_seconds)} long.`}
+      </p>
+      {error && (
+        <p role="alert" className="w-full rounded-plate bg-sheet p-3 text-left text-ink">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

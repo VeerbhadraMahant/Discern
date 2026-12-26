@@ -3,8 +3,6 @@
 from collections.abc import Mapping, Sequence
 
 from discern.agent.nodes.adjudicate import adjudicate as adjudicate_group
-from discern.agent.nodes.detector_select import detector_select
-from discern.agent.schemas import DetectorInfo, SceneProfile
 from discern.config.settings import Settings, load_settings
 from discern.models.roles import SCORE_FLOOR, VLM, Detection, Detector, Image
 from discern.trace import TraceCollector
@@ -16,35 +14,32 @@ def detect_image(
     trace: TraceCollector,
     image: Image,
     targets: Sequence[str],
-    profile: SceneProfile,
     detectors: Mapping[str, Detector],
-    catalog: Sequence[DetectorInfo],
     adjudicate: bool = True,
     adjudicate_all: bool = True,
     settings: Settings | None = None,
     operating_thresholds: Mapping[str, float] | None = None,
-    priority: Sequence[str] = (),
-    experience: str = "",
-    preferred: Sequence[str] | None = None,
 ) -> list[Detection]:
-    """Multi-expertise detection. With adjudicate False, each group fuses to its anchor.
+    """Multi-expertise detection with the first `top_k_detectors` of `detectors`. With adjudicate
+    False, each group fuses to its anchor.
 
     With adjudicate_all False (a cost control, a deviation from the paper), groups where at
     least two detectors agree on the anchor's label are accepted without a VLM call.
-    `preferred` is a detector set decided by the experience policy; it replaces detector_select.
     """
     settings = settings or load_settings()
     thresholds = operating_thresholds or {}
     default_floor = settings.thresholds.agent.default_operating_threshold
-    available = [d for d in catalog if d.name in detectors]
-    choice = detector_select(
-        vlm, trace, targets, profile, available, priority, experience, settings, preferred
-    )
+    # Fixed order, no VLM call: the VLM's unaided picks measured worse than this order.
+    with trace.span("detector_select") as span:
+        selected = list(detectors)[: settings.thresholds.agent.top_k_detectors]
+        span.input_summary = f"targets={list(targets)}"
+        span.decision = str(selected)
+        span.rationale = "fixed priority order"
 
     pooled: list[Detection] = []
     with trace.span("detect") as span:
-        span.input_summary = f"detectors={choice.detectors}, targets={list(targets)}"
-        for name in choice.detectors:
+        span.input_summary = f"detectors={selected}, targets={list(targets)}"
+        for name in selected:
             detector = detectors.get(name)
             if detector is None:
                 span.rationale += f"missing detector {name}; "

@@ -63,6 +63,21 @@ def test_prompt_matches_golden_snapshot() -> None:
     assert rendered == (SNAPSHOTS / "answer.v1.txt").read_text(encoding="utf-8")
 
 
+def test_an_empty_answer_names_what_was_asked_for() -> None:
+    facts = Facts(query_type="locate", targets=["person"], count=0, matching="hat yes")
+    assert template_answer(facts) == "No people with hat yes were found."
+    assert "Only those with: hat yes" in facts_summary(facts)
+    assert verify("No one with a hat was found.", facts, TOLERANCE) == []
+    assert verify("One person with a hat was found.", facts, TOLERANCE) != []
+
+
+@pytest.mark.parametrize("kind", ["count", "locate", "temporal"])
+def test_nothing_found_is_never_told_as_nothing_there(kind: str) -> None:
+    facts = Facts(query_type=kind, targets=["traffic light"], count=0)  # type: ignore[arg-type]
+    vlm = FakeVLM([answer("There is no traffic light.")])
+    assert compose(vlm, facts, TraceCollector()) == "No traffic lights were found."
+
+
 # ---- number and timestamp extraction ----------------------------------------------------------
 
 
@@ -95,6 +110,21 @@ def test_verify_accepts_numbers_and_times_from_the_facts() -> None:
 def test_verify_catches_a_wrong_count() -> None:
     assert verify("There are 3 cars.", COUNT_FACTS, TOLERANCE) == ["number 3 is not in the facts"]
     assert verify("There are three cars.", COUNT_FACTS, TOLERANCE)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["No cars were seen.", "There aren't any cars.", "Nobody was seen.", "I can\u2019t see any."],
+)
+@pytest.mark.parametrize("kind", ["count", "locate", "temporal", "refine"])
+def test_verify_catches_a_no_when_something_was_counted(text: str, kind: str) -> None:
+    facts = COUNT_FACTS.model_copy(update={"query_type": kind})
+    assert verify(text, facts, TOLERANCE) == ["it says no, but the facts count 2"]
+
+
+def test_verify_lets_a_comparison_be_answered_with_no() -> None:
+    facts = COUNT_FACTS.model_copy(update={"query_type": "compare", "compared": {"R1": 2, "R2": 5}})
+    assert verify("No, there are 2 cars and 5 trucks.", facts, TOLERANCE) == []
 
 
 def test_verify_catches_a_wrong_timestamp() -> None:
