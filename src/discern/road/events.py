@@ -6,12 +6,20 @@ from collections.abc import Sequence
 import numpy as np
 
 from discern.config.settings import RoadThresholds
-from discern.road.contact import capital, certainty, name, one_per_situation, pair_events
+from discern.road.contact import (
+    SAME_SITUATION,
+    camera_events,
+    capital,
+    certainty,
+    in_path,
+    name,
+    one_per_situation,
+    pair_events,
+)
 from discern.road.kinematics import (
     FLOW_AGREEMENT,
     ROAD_MIN_VEHICLES,
     Bools,
-    Floats,
     Path,
     RoadMap,
     build_paths,
@@ -41,11 +49,6 @@ QUEUE_REACH = 3.0  # mean lengths between the feet of neighbours in a queue
 NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
 NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
 
-# The road ahead of a camera vehicle: a forward-facing camera has the horizon near mid-height, and
-# a path 2.4 m wide seen from 1.3 m up spreads 0.9 px to each side per px below the horizon.
-HORIZON = 0.5
-PATH_SPREAD = 0.9
-
 Found = tuple[list[SafetyEvent], Check]
 
 
@@ -73,9 +76,11 @@ def run_checks(
         if p.id not in rider_ids and on.mean() < 0.5
     ]
     walkers = [u for u in users if u[0].label == "person" and np.median(u[0].speed) < RUNNING_SPEED]
-    contacts = one_per_situation(
-        pair_events([p for p, _ in users], camera.kind == "moving", thresholds)
-    )
+    everyone = [p for p, _ in users]
+    contacts = pair_events(everyone, camera.kind == "moving", thresholds)
+    if camera.kind == "moving":
+        contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
+    contacts = one_per_situation(contacts)
     road = RoadMap(paths, frame_size, thresholds.moving_speed) if camera.kind == "fixed" else None
     found: list[Found] = [
         *(
@@ -167,13 +172,6 @@ def _aboard(paths: Sequence[Path]) -> list[Bools]:
     return np.split(flag, np.cumsum([len(p.t) for p in paths])[:-1])
 
 
-def _in_path(seen: Floats, frame_size: tuple[int, int], part: float = 1.0) -> Bools:
-    """Whether each box stands in the road strip the camera vehicle is about to drive over."""
-    below = seen[:, 3] - HORIZON * frame_size[1]
-    offset = np.abs((seen[:, 0] + seen[:, 2]) / 2 - frame_size[0] / 2)
-    return np.asarray(offset <= part * PATH_SPREAD * below)
-
-
 def _person_on_road(
     walkers: Sequence[tuple[Path, Bools]],
     road: RoadMap | None,
@@ -193,8 +191,8 @@ def _person_on_road(
             at = road.cells(p.foot)
             on, clear = surface[at], well_inside[at]
         else:
-            on = _in_path(p.seen, frame_size)
-            clear = _in_path(p.seen, frame_size, 1 - t.review_margin)
+            on = in_path(p.seen, frame_size)
+            clear = in_path(p.seen, frame_size, 1 - t.review_margin)
         on = on & ~aboard
         for a, b in runs(on, p.t, max_gap=1.0):
             seconds = p.t[b] - p.t[a]
@@ -251,8 +249,13 @@ def _wrong_way(paths: Sequence[Path], road: RoadMap | None, t: RoadThresholds) -
         at = road.cells(p.foot)
         speed = np.hypot(p.vel[:, 0], p.vel[:, 1])
         cosine = (p.vel * flow[at]).sum(axis=1) / np.maximum(speed * strength[at], 1e-9)
-        against = decided[at] & (p.speed >= t.moving_speed) & (cosine <= AGAINST)
-        for a, b in runs(against, p.t, max_gap=0.5):
+        going = decided[at] & (p.speed >= t.moving_speed)
+        against = going & (cosine <= AGAINST)
+        # A vehicle in its own lane reads as wrong-way where a neighbour hides its wheels and
+        # its box ends in the lane beyond, so it must be against the flow wherever it is known.
+        if against.sum() < MOSTLY * going.sum():
+            continue
+        for a, b in runs(against, p.t, max_gap=SAME_SITUATION):
             seconds = float(p.t[b] - p.t[a])
             crossed = len(set(zip(at[0][a : b + 1], at[1][a : b + 1], strict=True)))
             steady = against[a : b + 1].mean() >= MOSTLY
@@ -303,16 +306,30 @@ def _stopped(
         return [], Check(kind="stopped_vehicle", ran=False, reason=why)
     if not (road.vehicles >= ROAD_MIN_VEHICLES).any():
         return [], Check(kind="stopped_vehicle", ran=False, reason=NO_ROAD)
+    vehicles = [p for p in paths if p.label in MOTOR_VEHICLES]
+    drives = []
+    for p in vehicles:
+        going = p.speed >= t.moving_speed
+        drives.append((p.id, p.t[going], *road.cells(p.foot[going])))
     stops = []
-    for p in paths:
-        if p.label not in MOTOR_VEHICLES:
-            continue
-        count, _ = road.others(p.id)
+    for p in vehicles:
         for a, b in _stops(p):
-            passed = count[road.footprint(np.median(p.box[a : b + 1], axis=0))]
-            if (passed >= ROAD_MIN_VEHICLES).mean() >= 0.5:
+            rows, cols = road.footprint(np.median(p.box[a : b + 1], axis=0))
+            # Nobody can drive through a vehicle, so only traffic from before or after the stop
+            # shows that this is a lane. A parked car that never moves is not judged at all.
+            others = sum(
+                bool(
+                    (
+                        ((when < p.t[a]) | (when > p.t[b]))
+                        & (rows.start <= r) & (r < rows.stop)
+                        & (cols.start <= c) & (c < cols.stop)
+                    ).any()
+                )
+                for i, when, r, c in drives
+                if i != p.id
+            )
+            if others >= ROAD_MIN_VEHICLES:
                 foot = np.median(p.foot[a : b + 1], axis=0)
-                others = int(np.median(passed))
                 stops.append((p, float(p.t[a]), float(p.t[b]), foot, p.size[a], others, b - a))
     events = []
     for p, start, end, foot, size, others, samples in stops:

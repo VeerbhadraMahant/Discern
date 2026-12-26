@@ -8,8 +8,17 @@ from dataclasses import dataclass
 import numpy as np
 
 from discern.config.settings import RoadThresholds
-from discern.road.kinematics import CORE, Bools, Floats, Path, by_frame, runs
-from discern.road.schemas import MOTOR_VEHICLES, Certainty, EventKind, SafetyEvent
+from discern.road.kinematics import CORE, Bools, Floats, Path, agreed, by_frame, runs
+from discern.road.schemas import (
+    IDENTITY,
+    MOTOR_VEHICLES,
+    CameraMotion,
+    Certainty,
+    EventKind,
+    SafetyEvent,
+)
+from discern.video.types import Track
+from discern.vision.boxes import Box, iou
 
 LIKELY_SAMPLES = 5  # half a second of evidence at 10 fps: less is too thin to be more than "review"
 SAME_SITUATION = 2.0  # seconds: a repeat of the same thing within this time is the same event
@@ -19,9 +28,15 @@ LEVEL = 0.3  # of the smaller height: bottom edges further apart are at differen
 SCALE_RATIO = 2.0  # pixels per metre may differ this much between road users at one depth
 HEIGHT_M = {"person": 1.7, "bicycle": 1.1, "motorcycle": 1.2, "car": 1.5, "auto_rickshaw": 1.8,
             "bus": 3.0, "truck": 3.0, "animal": 1.2}  # typical, only for the ratio above
-STEADY_BOX = 1.3  # a box that changes more than this is being hidden, and so is its motion
 EVASION = 0.25  # of the closing speed: without a change this large nobody braked or swerved
 IMPACT = 0.5  # seconds around contact in which a speed change belongs to it
+CLOSE_HEIGHT = 0.25  # of the frame height: a person or car this tall is within about 6 m
+CLOSE_BOTTOM = 0.65  # of the frame height: at that range the feet are this low, near the bonnet
+
+# The road ahead of a camera vehicle: a forward-facing camera has the horizon near mid-height, and
+# a path 2.4 m wide seen from 1.3 m up spreads 0.9 px to each side per px below the horizon.
+HORIZON = 0.5
+PATH_SPREAD = 0.9
 
 
 @dataclass(frozen=True, eq=False)
@@ -30,6 +45,7 @@ class Approach:
 
     gap: Floats  # pixels between the footprints
     seconds: Floats  # until the footprints touch at the present velocities, inf if they will not
+    vel: Floats  # of b as seen from a, pixels per second
     closing: Floats  # pixels per second along the line between them
     level: Bools  # at the same depth now
 
@@ -47,16 +63,21 @@ def capital(text: str) -> str:
 
 
 def _approach(
-    a: Floats, a_vel: Floats, a_metre: Floats, b: Floats, b_vel: Floats, b_metre: Floats
+    a: Floats, a_vel: Floats, a_metre: Floats,
+    b: Floats, b_vel: Floats, b_metre: Floats,
+    growth: Floats,
 ) -> Approach:
-    """Boxes (..., 4), velocities (..., 2) and pixels per metre (...) of two road users."""
+    """Boxes (..., 4), velocities (..., 2) and pixels per metre (...) of two road users, and the
+    growth per second of the scale that they share."""
     height_a, height_b = a[..., 3] - a[..., 1], b[..., 3] - b[..., 1]
     # footprints: the bottom quarter of each box
     centre = np.stack([(b[..., 0] + b[..., 2] - a[..., 0] - a[..., 2]) / 2,
                        b[..., 3] - a[..., 3] - (height_b - height_a) / 8], axis=-1)
     reach = np.stack([(b[..., 2] - b[..., 0] + a[..., 2] - a[..., 0]) / 2,
                       (height_a + height_b) / 8], axis=-1)
-    vel = b_vel - a_vel
+    # Parallel lanes converge in the image as they recede. Taking out the change of scale leaves
+    # only the motion that would close the gap on the ground.
+    vel = b_vel - a_vel - growth[..., None] * centre
     vel = np.where(np.abs(vel) < 1e-6, 1e-6, vel)
 
     def overlap(extent: Floats) -> tuple[Floats, Floats]:
@@ -77,6 +98,7 @@ def _approach(
     return Approach(
         gap=np.linalg.norm(np.maximum(np.abs(centre) - reach, 0.0), axis=-1),
         seconds=np.where(meet, enter, np.inf),
+        vel=vel,
         closing=-(centre * vel).sum(axis=-1) / distance,
         level=alike & (np.abs(drop) <= LEVEL * lower),
     )
@@ -110,13 +132,16 @@ def _closing_pairs(paths: Sequence[Path], t: RoadThresholds) -> list[tuple[int, 
     box, vel = np.concatenate([p.box for p in paths]), np.concatenate([p.vel for p in paths])
     size = np.concatenate([p.size for p in paths])
     metre = np.concatenate([_metre(p) for p in paths])
+    growth = np.concatenate([p.growth for p in paths])
     driving = np.concatenate([_driving(p, t) for p in paths])
+    intact = np.concatenate([p.intact for p in paths])
     counts: dict[tuple[int, int], int] = {}
     for at in by_frame(paths):
         a, b = at[:, None], at[None]
-        near = _approach(box[a], vel[a], metre[a], box[b], vel[b], metre[b])
+        scale = agreed(growth[a], growth[b])
+        near = _approach(box[a], vel[a], metre[a], box[b], vel[b], metre[b], scale)
         hit = _imminent(near, (size[a] + size[b]) / 2, np.minimum(size[a], size[b]), t)
-        hit &= driving[a] | driving[b]
+        hit &= (driving[a] | driving[b]) & intact[a] & intact[b]
         for r, c in np.argwhere(np.triu(hit, 1)):
             i, j = sorted((int(owner[at[r]]), int(owner[at[c]])))
             counts[i, j] = counts.get((i, j), 0) + 1
@@ -135,10 +160,14 @@ def _judge_pair(a: Path, b: Path, t: RoadThresholds) -> list[SafetyEvent]:
     _, i, j = np.intersect1d(a.frame, b.frame, assume_unique=True, return_indices=True)
     when, size = a.t[i], (a.size[i] + b.size[j]) / 2
     smaller = np.minimum(a.size[i], b.size[j])
-    near = _approach(a.box[i], a.vel[i], _metre(a)[i], b.box[j], b.vel[j], _metre(b)[j])
-    hit = _imminent(near, size, smaller, t) & (_driving(a, t)[i] | _driving(b, t)[j])
+    near = _approach(
+        a.box[i], a.vel[i], _metre(a)[i], b.box[j], b.vel[j], _metre(b)[j],
+        agreed(a.growth[i], b.growth[j]),
+    )
+    intact = a.intact[i] & b.intact[j]
+    hit = _imminent(near, size, smaller, t) & (_driving(a, t)[i] | _driving(b, t)[j]) & intact
     touching = near.gap <= t.contact_gap * smaller
-    apart, relative = b.foot[j] - a.foot[i], b.vel[j] - a.vel[i]
+    apart = b.foot[j] - a.foot[i]
     who = f"{capital(name(a.id, a.label))} and {name(b.id, b.label)}"
     more, less = 1 + t.review_margin, 1 - t.review_margin
     events = []
@@ -183,13 +212,9 @@ def _judge_pair(a: Path, b: Path, t: RoadThresholds) -> list[SafetyEvent]:
             continue
         # Contact was due and did not happen. That is a near miss only if both were still in view
         # by then and one of them changed course; otherwise the prediction was simply wrong.
-        after = (when > when[peak]) & (when <= when[peak] + due + DROPOUT)
-        change_of_course = np.linalg.norm(relative[after] - relative[peak], axis=1).max(initial=0.0)
-        if (
-            when[-1] < when[peak] + due
-            or change_of_course < EVASION * near.closing[peak]
-            or not all(_steady(p, when[first], when[peak] + due) for p in (a, b))
-        ):
+        after = intact & (when > when[peak]) & (when <= when[peak] + due + DROPOUT)
+        swerve = np.linalg.norm(near.vel[after] - near.vel[peak], axis=1).max(initial=0.0)
+        if when[-1] < when[peak] + due or swerve < EVASION * near.closing[peak]:
             continue
         clear = due <= t.near_miss_ttc_seconds * less
         clear &= closing >= t.near_miss_closing_speed * more
@@ -212,26 +237,119 @@ def _judge_pair(a: Path, b: Path, t: RoadThresholds) -> list[SafetyEvent]:
     return events
 
 
-def _steady(p: Path, start: float, end: float) -> bool:
-    """Whether the box kept its shape, so that its motion is the road user's own."""
-    box = p.box[(p.t >= start - 1e-6) & (p.t <= end + 1e-6)]
-    sides = [box[:, 3] - box[:, 1]]
-    if p.label != "person":  # a walking person's width swings with every step
-        sides.append(box[:, 2] - box[:, 0])
-    return all(len(s) > 0 and s.max() <= STEADY_BOX * s.min() for s in sides)
-
-
 def _jolt(p: Path, at: float) -> float:
     """Largest speed gained or lost within `IMPACT` seconds around contact, in own lengths per
     second. 0 when too little of it was seen to tell."""
-    near = np.abs(p.t - at) <= IMPACT + 1e-6
+    near = p.intact & (np.abs(p.t - at) <= IMPACT + 1e-6)
     t = p.t[near]
-    if (t < at).sum() < 2 or (t > at).sum() < 2 or not _steady(p, at - IMPACT, at + IMPACT):
+    if (t < at).sum() < 2 or (t > at).sum() < 2:
         return 0.0
     speed = np.hypot(p.vel[near, 0], p.vel[near, 1]) / p.size[near].max()
     lag = t[None] - t[:, None]
     change = np.where((lag > 0) & (lag <= IMPACT + 1e-6), speed[None] - speed[:, None], 0.0)
     return float(change.flat[np.abs(change).argmax()])
+
+
+def in_path(seen: Floats, frame_size: tuple[int, int], part: float = 1.0) -> Bools:
+    """Whether each box stands in the road strip the camera vehicle is about to drive over."""
+    below = seen[:, 3] - HORIZON * frame_size[1]
+    offset = np.abs((seen[:, 0] + seen[:, 2]) / 2 - frame_size[0] / 2)
+    return np.asarray(offset <= part * PATH_SPREAD * below)
+
+
+def camera_events(
+    paths: Sequence[Path],
+    tracks: Sequence[Track],
+    camera: CameraMotion,
+    frame_size: tuple[int, int],
+    duration: float,
+    t: RoadThresholds,
+) -> list[SafetyEvent]:
+    """Near misses and possible collisions of the camera vehicle itself. A road user in its path
+    grows at the inverse of the time left to reach it, whatever its size or distance."""
+    clock = {i: s for track in tracks for i, s in track.timestamps.items()}
+    last_seen = {track.id: track.t_end for track in tracks}
+    shift_t, shift = _camera_shift(camera, clock, frame_size)
+    # the first frame of a shot is its own reference
+    cuts = np.array([s for i, s in clock.items() if camera.to_reference.get(i) == IDENTITY])
+    events = []
+    for p in paths:
+        ahead = in_path(p.seen, frame_size)
+        left = np.where(p.looming > 0, 1 / np.maximum(p.looming, 1e-9), np.inf)
+        hit = ahead & (left <= t.near_miss_ttc_seconds)
+        for first, last in runs(hit, p.t, max_gap=DROPOUT):
+            samples = int(hit[first : last + 1].sum())
+            if samples < MIN_SAMPLES:
+                continue
+            peak = first + int(np.argmin(np.where(hit, left, np.inf)[first : last + 1]))
+            due, end = float(left[peak]), float(p.t[last])
+            who = name(p.id, p.label)
+            top, bottom = p.seen[last, 1], p.seen[last, 3]
+            close = bottom - top >= CLOSE_HEIGHT * frame_size[1]
+            close &= bottom >= CLOSE_BOTTOM * frame_size[1]
+            gone = last_seen[p.id]
+            vanished = bool(ahead[-1]) and gone - end <= 1.0 and duration - gone >= IMPACT
+            vanished = vanished and not _seen_again(p, gone, paths)
+            before = shift[(shift_t > end - 1.0) & (shift_t <= end)]
+            after = shift[(shift_t > end + IMPACT / 2) & (shift_t <= end + 1.0 + IMPACT / 2)]
+            halted = (
+                len(before) >= MIN_SAMPLES
+                and len(after) >= MIN_SAMPLES
+                and bool(np.median(before) >= 2 * t.moving_camera_shift)
+                and bool(np.median(after) <= t.moving_camera_shift / 2)
+            )
+            cut = bool(((cuts > end) & (cuts <= end + 1.0 + IMPACT)).any())
+            collision = close and not cut and (vanished or halted)
+            sure = due <= t.near_miss_ttc_seconds * (1 - t.review_margin)
+            if collision:
+                sure = sure and halted  # a tracker also loses people who come to no harm
+                what = "the camera vehicle stopped abruptly" if halted else "went out of sight"
+                reason = (
+                    f"{capital(who)} was {due:.1f} s from the camera vehicle, then {what} at close "
+                    "range. This may be a collision."
+                )
+            else:
+                reason = f"The camera vehicle came within {due:.1f} s of {who} in its path."
+            events.append(
+                SafetyEvent(
+                    id=0,
+                    kind="possible_collision" if collision else "near_miss",
+                    certainty=certainty(sure, samples),
+                    t_start=p.t[first],
+                    t_peak=p.t[peak],
+                    t_end=end,
+                    track_ids=[p.id],
+                    measurements={"seconds_to_contact": round(due, 1)},
+                    reason=reason,
+                )
+            )
+    return events
+
+
+def _camera_shift(
+    camera: CameraMotion, clock: dict[int, float], frame_size: tuple[int, int]
+) -> tuple[Floats, Floats]:
+    """Background movement between sampled frames, in frame widths per second, and its times."""
+    frames = sorted(clock.keys() & camera.to_reference.keys())
+    if len(frames) < 2:
+        return np.empty(0), np.empty(0)
+    maps = np.array([[*camera.to_reference[i], 0.0, 0.0, 1.0] for i in frames]).reshape(-1, 3, 3)
+    width, height = frame_size
+    spots = np.array([[x * width, y * height, 1.0] for x in (0.2, 0.8) for y in (0.3, 0.8)]).T
+    moved = np.linalg.solve(maps[:-1], maps[1:]) @ spots - spots
+    t = np.array([clock[i] for i in frames])
+    return t[1:], np.hypot(moved[:, 0], moved[:, 1]).mean(axis=1) / width / np.diff(t)
+
+
+def _seen_again(p: Path, gone: float, paths: Sequence[Path]) -> bool:
+    """Whether another track carries on where this one ended: the tracker only changed its id."""
+    last = Box(*p.seen[-1])
+    return any(
+        iou(last, Box(*box)) >= 0.3
+        for q in paths
+        if q.id != p.id
+        for box in q.seen[(q.t > gone) & (q.t <= gone + 1.0)]
+    )
 
 
 def one_per_situation(events: Sequence[SafetyEvent]) -> list[SafetyEvent]:
