@@ -185,7 +185,7 @@ def main() -> None:
     )
     # amp and plots stay off: both make Ultralytics download files.
     YOLO(args.base).train(
-        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=16, workers=1, seed=0,
+        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=8, workers=1, seed=0,
         amp=False, plots=False, project=out.resolve(), name="run", verbose=False,
     )
     best = out / "run" / "weights" / "best.pt"
