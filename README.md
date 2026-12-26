@@ -6,10 +6,8 @@
 
 Give it a clip from a road camera or a dashcam. It shows you when to look, and why.
 
-<!-- VIDEO: change the "Demo video" words below into [**Demo video**](https://youtu.be/...) -->
-
 [**Live demo**](https://diasdiscern.vercel.app/) &nbsp;|&nbsp;
-**Demo video** (link coming soon) &nbsp;|&nbsp;
+[**Demo video**](https://drive.google.com/file/d/182aPHj6CbfbNkBmFTzX002sJMPXHxHuq/view?usp=sharing) &nbsp;|&nbsp;
 [**Pitch deck**](docs/submission/Discern_Pitch_Deck.pdf) &nbsp;|&nbsp;
 [**Idea description**](docs/submission/Discern_Idea_Description.pdf)
 
