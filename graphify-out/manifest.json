@@ -198,9 +198,9 @@
     "semantic_hash": "f570cac0417f294cde056bee01f70441"
   },
   "frontend/src/content/results.ts": {
-    "mtime": 1798285255.6061938,
-    "seen": 1798285320.804904,
-    "ast_hash": "33935326d38388096fe4e868177c8d44",
+    "mtime": 1798290488.4203248,
+    "seen": 1798290510.6037602,
+    "ast_hash": "17faf3007e3abd7fe71bf5230f3027e0",
     "semantic_hash": ""
   },
   "frontend/src/content/samples.ts": {
@@ -522,10 +522,10 @@
     "semantic_hash": "90f6bf9909cc038e10879bea535889d7"
   },
   "src/discern/agent/schemas.py": {
-    "mtime": 1798264657.493231,
-    "seen": 1798283515.2942886,
-    "ast_hash": "59d9a43d8de5754f6f2087c0f6d35261",
-    "semantic_hash": "59d9a43d8de5754f6f2087c0f6d35261"
+    "mtime": 1798286954.5029614,
+    "seen": 1798290510.6039653,
+    "ast_hash": "88e2fca6ca5ec2e0f01590e3e2477381",
+    "semantic_hash": ""
   },
   "src/discern/config/__init__.py": {
     "mtime": 1791004400.492818,
@@ -846,10 +846,10 @@
     "semantic_hash": "7107e1342d3aeee488383d996183ee0f"
   },
   "src/discern/road/crash.py": {
-    "mtime": 1798274676.6168735,
-    "seen": 1798283515.294372,
-    "ast_hash": "4e8eb0da1e13df4d521f9333eb4367ee",
-    "semantic_hash": "4e8eb0da1e13df4d521f9333eb4367ee"
+    "mtime": 1798286969.8133805,
+    "seen": 1798290510.6041656,
+    "ast_hash": "4dbdb9715341d96d1f8118c86cae75b7",
+    "semantic_hash": ""
   },
   "src/discern/road/detect.py": {
     "mtime": 1798263405.795998,
@@ -1266,10 +1266,10 @@
     "semantic_hash": "d8e293a71eff6ca1c224484151d1b984"
   },
   "tests/test_road_crash.py": {
-    "mtime": 1798274608.8298378,
-    "seen": 1798283515.294434,
-    "ast_hash": "aa573c425ffaf497097ca76c8328523c",
-    "semantic_hash": "aa573c425ffaf497097ca76c8328523c"
+    "mtime": 1798287378.0675206,
+    "seen": 1798290510.604426,
+    "ast_hash": "3cac43136d709d6b4ef88f81fa3e88de",
+    "semantic_hash": ""
   },
   "tests/test_road_detect.py": {
     "mtime": 1798263413.5233917,
@@ -1308,10 +1308,10 @@
     "semantic_hash": "ef9a2db15fa8ea1553577ddbe4810e6f"
   },
   "tests/test_serve_engine.py": {
-    "mtime": 1798274608.8298378,
-    "seen": 1798283515.2944398,
-    "ast_hash": "97e84b1201378f65aa603b78bbc67c62",
-    "semantic_hash": "97e84b1201378f65aa603b78bbc67c62"
+    "mtime": 1798287007.237569,
+    "seen": 1798290510.6044533,
+    "ast_hash": "d58133e9b4eeec4b910758cf8a695100",
+    "semantic_hash": ""
   },
   "tests/test_serve_session.py": {
     "mtime": 1798274595.8441744,
@@ -1392,15 +1392,15 @@
     "semantic_hash": "b48b0a0ca20e07b2c0e977cd39de0e91"
   },
   "README.md": {
-    "mtime": 1798285299.3770187,
-    "seen": 1798285320.8062885,
-    "ast_hash": "349a18447eafdc9902eb9c1233cefc16",
+    "mtime": 1798290488.3945236,
+    "seen": 1798290510.604512,
+    "ast_hash": "374f1fababc1fd2cb8c95766585250c8",
     "semantic_hash": ""
   },
   "docs/road-safety.md": {
-    "mtime": 1798285299.3770187,
-    "seen": 1798285320.8062935,
-    "ast_hash": "edae6f1ca39439020578fcc9f4c7e96d",
+    "mtime": 1798290488.3965428,
+    "seen": 1798290510.604516,
+    "ast_hash": "b794a617fafd7400d2da2dbf403b4f94",
     "semantic_hash": ""
   },
   "frontend/API.md": {
@@ -1500,15 +1500,21 @@
     "semantic_hash": "c11bd9b92a210eb1bbc0f569995ae7e4"
   },
   "RESEARCH_AND_REFERENCES.md": {
-    "mtime": 1798258295.855574,
-    "seen": 1798283515.2944865,
-    "ast_hash": "4329832b5691d2afce83a78646a70227",
-    "semantic_hash": "4329832b5691d2afce83a78646a70227"
+    "mtime": 1798287044.414397,
+    "seen": 1798290510.604591,
+    "ast_hash": "9807754621c3729dabe3134cbc13ea4f",
+    "semantic_hash": ""
   },
   "AGENTS.md": {
     "mtime": 1798285255.6061938,
     "seen": 1798285320.8062816,
     "ast_hash": "b7298ead81454b7c32ea3b6fb4ce5c71",
+    "semantic_hash": ""
+  },
+  "src/discern/agent/prompts/crash_before.v1.txt": {
+    "mtime": 1798286954.5029614,
+    "seen": 1798290510.6045587,
+    "ast_hash": "b50f1f21e2dec32a926dd15df81daaa2",
     "semantic_hash": ""
   },
   "frontend/package-lock.json": {
