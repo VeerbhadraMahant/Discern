@@ -113,14 +113,16 @@ def ingest_video(
             f"{info.width}x{info.height}, {info.fps:.2f} fps, {info.duration:.1f}s, "
             f"sample_fps={profile.sample_fps}"
         )
-        shots = detect_shots(
-            iter_sampled_frames(
-                path, profile.sample_fps, SHOT_LONG_SIDE_PX, decode_limit(settings)
-            ),
-            profile.sample_fps,
-            info.duration,
-            settings.thresholds.video,
-        )
+        with trace.span("shots") as cutting:
+            shots = detect_shots(
+                iter_sampled_frames(
+                    path, profile.sample_fps, SHOT_LONG_SIDE_PX, decode_limit(settings)
+                ),
+                profile.sample_fps,
+                info.duration,
+                settings.thresholds.video,
+            )
+            cutting.decision = f"{len(shots)} shots"
         if not shots:
             raise VideoError("this video has no frames that could be decoded")
         wanted = {s.keyframe_index: s.id for s in shots}
