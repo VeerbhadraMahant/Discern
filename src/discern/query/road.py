@@ -53,12 +53,13 @@ WORDS: dict[str, set[str]] = {
 # whatever the parser made of it: searching the picture for a "near miss" would find nothing and
 # answer "no" to something that may never have been checked.
 _THING = r"(?! (barrier|bollard|cone|cushion|fence|guard|jacket|net|rail|sign|vest)s?\b)"
+_CROSSING = r"jaywalk\w*|(cross\w*|across) the (road|street|carriageway)"
 CHECK_WORDS: dict[EventKind, str] = {
     "possible_collision": rf"collisions?|collid\w+|crash\w*{_THING}|accidents?|hits?",
     "near_miss": r"near[- ]?miss(es)?|close calls?|nearly (hit|collided|crashed)",
     "no_helmet": r"helmets?|helmetless|bare[- ]?head\w*",
     "overloaded_two_wheeler": r"overload\w*|tripl\w+|too many (people|riders|persons)",
-    "person_on_road": r"jaywalk\w*|(on|in|crossing) the (road|street|carriageway)",
+    "person_on_road": rf"{_CROSSING}|(on|onto|in) the (road|street|carriageway)",
     "wrong_way": r"wrong[- ](way|side|direction|lane)|against (the )?(traffic|flow)",
     "stopped_vehicle": r"stopped|stalled|broken[- ]?down|stationary",
 }
@@ -68,7 +69,7 @@ SAFETY_WORDS = (
 )
 # "on the road" alone only says where things are ("how many cars are on the road?"), and "how many
 # people are on the road?" asks for a count
-_ON_ROAD_NEEDS = r"person|people|pedestrians?|any(one|body)|some(one|body)|who|walk\w*"
+_ON_ROAD_NEEDS = r"person|people|pedestrians?|any(one|body)|some(one|body)|who|walk\w*|jaywalk\w*"
 
 
 def _words(text: str) -> str:
@@ -92,11 +93,8 @@ def asked_checks(question: str) -> list[EventKind] | None:
     """The checks a question names, all of them for a general safety question (an empty list), or
     None when it is about something else."""
     named = [k for k, words in CHECK_WORDS.items() if _named(words, question)]
-    if (
-        "person_on_road" in named
-        and not _named(r"jaywalk\w*", question)
-        and (not _named(_ON_ROAD_NEEDS, question) or _named("how many|number of|count", question))
-    ):
+    counted = _named("how many|number of|count", question) and not _named(_CROSSING, question)
+    if "person_on_road" in named and (counted or not _named(_ON_ROAD_NEEDS, question)):
         named.remove("person_on_road")
     if named:
         return named
