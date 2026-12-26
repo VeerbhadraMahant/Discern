@@ -191,24 +191,30 @@ export function Home() {
   return (
     <main id="main" className="flex flex-col gap-20 pt-2 pb-20">
       <div className={`page grid items-start gap-x-8 gap-y-8 ${lead ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)]" : ""}`}>
-        <div className="panel flex flex-col gap-5 p-7 sm:p-9 lg:p-10">
-          <h1 className="max-w-[16ch] text-[clamp(2.5rem,4.6vw,4.5rem)] leading-[0.98]">Find the dangerous moments in road footage</h1>
-          <p className="max-w-[46ch] text-lg">
-            Open a clip from a roadside camera or a dashcam. Discern tracks the road users, runs seven safety checks, and shows you when to look and why.
-          </p>
-          <DropZone limits={info?.limits ?? null} onFile={open} />
-          {backend === "unreachable" && (
-            <div role="status" className="flex flex-col items-start gap-3">
-              <p>
-                Live analysis needs the Discern analyser, which cannot be reached right now.
-                {lead && " The recorded reports on this page are real analyses and work without it."}
-              </p>
-              <button type="button" className="btn" onClick={reconnect}>
-                <ArrowClockwise size={20} aria-hidden="true" /> Try to connect again
-              </button>
-            </div>
-          )}
-          {badSpace && <p>The link asked for an analyser at an address this page does not trust, so it was ignored: {badSpace.slice(0, 80)}</p>}
+        <div className={`panel grid content-start gap-x-14 gap-y-5 p-7 sm:p-9 lg:p-10 ${lead ? "" : "items-center lg:grid-cols-2"}`}>
+          <div className="flex flex-col gap-5">
+            <h1 className="max-w-[16ch] text-[clamp(2.5rem,4.6vw,4.5rem)] leading-[0.98]">Find the dangerous moments in road footage</h1>
+            <p className="max-w-[46ch] text-lg">
+              Open a clip from a roadside camera or a dashcam. Discern tracks the road users, runs seven safety checks, and shows you when to look and why.
+            </p>
+          </div>
+          <div className="flex flex-col gap-5">
+            <DropZone limits={info?.limits ?? null} onFile={open} />
+            {backend === "unreachable" && (
+              <div role="status" className="flex flex-col items-start gap-3">
+                <p>
+                  Live analysis needs the Discern analyser, which cannot be reached right now.
+                  {lead && " The recorded reports on this page are real analyses and work without it."}
+                </p>
+                {reconnect && (
+                  <button type="button" className="btn" onClick={reconnect}>
+                    <ArrowClockwise size={20} aria-hidden="true" /> Try to connect again
+                  </button>
+                )}
+              </div>
+            )}
+            {badSpace && <p>The link asked for an analyser at an address this page does not trust, so it was ignored: {badSpace.slice(0, 80)}</p>}
+          </div>
         </div>
         {lead && (
           <section aria-label="Sample report" className="min-w-0">

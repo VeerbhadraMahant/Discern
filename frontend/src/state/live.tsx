@@ -27,7 +27,8 @@ export interface Live {
   retry: (() => void) | null;
   /** Stop or close the current job and delete the visitor's files on the server. */
   remove: () => Promise<boolean>;
-  reconnect: () => void;
+  /** Null when the site was built without a backend. */
+  reconnect: (() => void) | null;
 }
 
 const KEY = "discern.report";
@@ -163,7 +164,7 @@ export function LiveProvider({ children, connect }: { children: ReactNode; conne
 
   const retry = useMemo(() => (file ? () => open(file) : null), [file, open]);
 
-  const value: Live = { backend, badSpace: config.badSpace, info, job, client, open, retry, remove, reconnect };
+  const value: Live = { backend, badSpace: config.badSpace, info, job, client, open, retry, remove, reconnect: connect || config.url ? reconnect : null };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -37,7 +37,7 @@ A sample is a folder `public/samples/<name>/` with the `report.json` and media t
 writes (see API.md). The build finds the folders by itself. They are sorted by name and the first one plays on the
 home page. Samples must be real recorded analyses of footage whose licence allows it.
 
-`public/samples-dev/` works the same way but is ignored by git and by production builds. Use it for layout tests.
+`public/samples-dev/` works the same way in `npm run dev` only and is ignored by git. Use it for layout tests.
 
 Measured accuracy goes in `src/content/results.ts`. While that list is empty the site says no results are published.
 
