@@ -16,7 +16,7 @@ function Timecode({ playback }: { playback: Playback }) {
   );
 }
 
-const ICON_BUTTON = "inline-flex size-11 items-center justify-center rounded-plate hover:bg-verge disabled:opacity-40";
+const ICON_BUTTON = "inline-flex size-9 items-center justify-center rounded-plate hover:bg-verge sm:size-11";
 
 /** The picture with its boxes, the controls, and the road timeline. An image gets the picture only. */
 export function Player({
@@ -96,7 +96,7 @@ export function Player({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-1 gap-y-0 py-1">
+      <div className="flex flex-wrap items-center py-1 sm:gap-x-1">
         {isVideo && (
           <>
             <button type="button" className={ICON_BUTTON} onClick={playback.toggle} aria-label={playing ? "Pause" : "Play"}>

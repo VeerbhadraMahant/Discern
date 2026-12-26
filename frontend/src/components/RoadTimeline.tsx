@@ -115,7 +115,7 @@ export function RoadTimeline({
     <>
     <div ref={box} className="relative w-full select-none" style={{ height: signs + LANE + 24 }}>
       <div className="absolute inset-x-0 top-0 bg-verge" style={{ height: signs }} />
-      <svg className="absolute left-0" style={{ top: signs }} width={width} height={LANE + 24} aria-hidden="true">
+      <svg className="absolute left-0 overflow-visible" style={{ top: signs }} width={width} height={LANE + 24} aria-hidden="true">
         <rect width={width} height={LANE} fill="var(--color-road)" />
         {[...events.filter((e) => e.certainty === "review"), ...events.filter((e) => e.certainty === "likely")].map((e) => (
           <rect
@@ -135,11 +135,10 @@ export function RoadTimeline({
         })}
         {marks(labels).map((t) => {
           const x = timeToX(scale, t);
-          const last = t > 0 && x > width - 44;
           return (
             <g key={t}>
               <path d={`M${x} ${LANE}v5`} stroke="var(--color-ink)" strokeWidth="2" />
-              <text x={last ? width : x} y={LANE + 19} textAnchor={last ? "end" : t === 0 ? "start" : "middle"} dx={t === 0 ? -6 : 0} className="code" fontSize="13" fill="var(--color-muted)">
+              <text x={x} y={LANE + 19} textAnchor="middle" className="code" fontSize="13" fill="var(--color-muted)">
                 {formatTime(t)}
               </text>
             </g>

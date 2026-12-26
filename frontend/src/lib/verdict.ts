@@ -15,6 +15,6 @@ export function verdict({ events, checks }: Pick<Report, "events" | "checks">): 
   if (!ran) return { title: "No check could run on this clip", caveat: "Nothing was looked for, so nothing here says the road is safe." };
   return {
     title: `Nothing flagged by the ${plural(ran, "check")} that ran`,
-    caveat: [notRun, "That is not proof that the road is safe."].filter(Boolean).join(" "),
+    caveat: [notRun, "An empty list is not proof that the road is safe."].filter(Boolean).join(" "),
   };
 }

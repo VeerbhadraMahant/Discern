@@ -40,12 +40,16 @@ export function Overlay({
     const color = { likely: cssVar("--color-likely"), review: cssVar("--color-review"), blue: cssVar("--color-blue"), ink: cssVar("--color-ink"), sheet: cssVar("--color-sheet") };
     const font = cssVar("--font-sans");
 
-    const plate = (text: string, x: number, y: number, size: number, bg: string, fg: string, maxX: number) => {
+    /** A label standing on `y`, or hanging from `below` when there is no room or another label is there. */
+    let taken: [number, number, number, number][] = [];
+    const plate = (text: string, x: number, y: number, below: number, size: number, bg: string, fg: string, maxX: number) => {
       ctx.font = `600 ${size}px ${font}`;
       const w = ctx.measureText(text).width + size * 0.7;
       const h = size * 1.4;
       const left = Math.max(0, Math.min(x, maxX - w));
-      const top = y - h < 0 ? y : y - h;
+      const clash = taken.some(([l, t, r, b]) => left < r && left + w > l && y - h < b && y > t);
+      const top = clash ? below : Math.max(0, y - h);
+      taken.push([left, top, left + w, top + h]);
       ctx.fillStyle = bg;
       ctx.fillRect(left, top, w, h);
       ctx.fillStyle = fg;
@@ -69,6 +73,7 @@ export function Overlay({
       ctx.rect(0, 0, r.w, r.h);
       ctx.clip();
       const t = playback.frame;
+      taken = [];
 
       // Nothing selected: point at whatever is flagged at this moment.
       const tones = new Map<number, Tone>();
@@ -98,17 +103,19 @@ export function Overlay({
         ctx.strokeStyle = color.sheet;
         ctx.strokeRect(x, y, w, h);
         // Small boxes carry the number only, and none has a label while others are pointed at.
-        if (!quiet && w >= 18) plate(w >= 64 ? roadUserName(track) : String(track.id), x, y, 11, color.ink, color.sheet, r.w);
+        if (!quiet && w >= 18) plate(w >= 64 ? roadUserName(track) : String(track.id), x, y, y, 11, color.ink, color.sheet, r.w);
         ctx.globalAlpha = 1;
       }
-      for (const [track, x, y, w, h, tone] of loud) {
+      for (const [, x, y, w, h, tone] of loud) {
         ctx.lineWidth = 6;
         ctx.strokeStyle = tone === "review" ? color.ink : color.sheet;
         ctx.strokeRect(x, y, w, h);
         ctx.lineWidth = 3;
         ctx.strokeStyle = color[tone];
         ctx.strokeRect(x, y, w, h);
-        plate(roadUserName(track), x - 3, y - 3, 14, color[tone], tone === "review" ? color.ink : color.sheet, r.w);
+      }
+      for (const [track, x, y, , h, tone] of loud) {
+        plate(roadUserName(track), x - 3, y - 3, y + h + 3, 14, color[tone], tone === "review" ? color.ink : color.sheet, r.w);
       }
       ctx.restore();
     };
