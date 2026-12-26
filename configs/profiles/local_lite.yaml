@@ -13,5 +13,4 @@ models:
   restorer_derain: mprnet-derain
   restorer_denoise: swinir-denoise
   restorer_lowlight: zero-dce-pp
-  super_resolver: real-esrgan-x4plus
   helmet_classifier: helmet-yolo

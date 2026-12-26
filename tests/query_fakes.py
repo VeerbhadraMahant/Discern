@@ -97,7 +97,7 @@ def make_services(
     index: VideoIndex | None = None,
 ) -> Services:
     return Services(
-        index=index or make_index(),
+        index=lambda: index or make_index(),
         embedder=ScriptedEmbedder({}),
         vlm=vlm,
         trace=trace or TraceCollector(),

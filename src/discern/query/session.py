@@ -13,8 +13,11 @@ from discern.video.types import Track
 
 
 def _reusing_scans(services: Services, state: ConversationState) -> Services:
-    """Wrap the caller's track provider: tracks get conversation-unique ids, and a full scan of
-    the same targets is run once per conversation."""
+    """Wrap the caller's track provider: tracks get ids that are unique in the conversation and
+    unlike the report's, and a full scan of the same targets is run once per conversation."""
+    if services.report is not None:
+        used = max((t.id for t in services.report.tracks), default=0)
+        state.next_track_id = max(state.next_track_id, used + 1)
     raw = services.detect
 
     def detect(targets: Sequence[str], segments: Sequence[Segment] | None) -> list[Track]:

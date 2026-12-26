@@ -134,7 +134,7 @@ def test_wrong_number_in_a_session_answer_is_replaced_by_the_template() -> None:
     )
     assert result is not None
     assert text == (
-        "I counted 3 distinct car. track 1 (car) 0.0s to 1.5s; track 2 (car) 1.0s to 2.5s; "
+        "I counted 3 cars. Track 1 (car) 0.0s to 1.5s; track 2 (car) 1.0s to 2.5s; "
         "track 3 (car) 2.0s to 3.5s."
     )
     assert verifier_counts(trace) == (0, 1)

@@ -2,8 +2,9 @@
 
 `DiscernApi` has one method per endpoint. Each returns a JSON-serialisable dict and never raises:
 any failure becomes `{"ok": false, "error": "<message>"}`. Messages of the engine's own refusals
-(`EngineError`, `UploadRejected`, `VideoError`) are shown with any file path replaced; every other
-exception is logged server-side and replaced by a generic message.
+(`EngineError`, `UploadRejected`, `VideoError`) and of ZeroGPU (for example a used-up quota) are
+shown with any file path replaced; every other exception is logged server-side and replaced by a
+generic message.
 
 How media reaches the browser. Every image or video a response mentions is a file inside the
 session directory (`SessionStore`), under an unguessable name (`<prefix>-<16 hex>.<ext>`, inside a
@@ -16,12 +17,10 @@ session (TTL sweep or `discern_cleanup`). `file_url` is the single place that bu
 `url_for` constructor argument replaces it.
 """
 
-import contextvars
 import logging
-import queue
+import math
 import re
 import secrets
-import threading
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -29,34 +28,25 @@ from urllib.parse import quote
 
 import numpy as np
 from PIL import Image as PILImage
-from pydantic import ValidationError
 
-from discern.feedback.schema import Feedback
-from discern.serve.engine import Engine, EngineError, Evidence, VideoSession, profile_from_plan
+from discern.query.answer import EVENT_NAMES, format_time
+from discern.road.schemas import Rider
+from discern.serve.engine import JPEG_QUALITY, Answer, Engine, EngineError, Session
+from discern.serve.gpu import Done, streamed
 from discern.serve.session import UploadRejected
 from discern.trace import TraceEvent
+from discern.video.pipeline import profile_from_plan
 from discern.video.types import Track, VideoError
 
 logger = logging.getLogger(__name__)
 
 FILE_ROUTE = "/gradio_api/file="
-IMAGE_EXTENSIONS = frozenset({"jpg", "jpeg", "png", "webp"})
-JPEG_QUALITY = 90
 GENERIC_ERROR = "Something went wrong while processing this request. Please try again."
-EXPIRED_ERROR = "this session is unknown or has expired; please upload again"
 _SAFE_ERRORS = (EngineError, UploadRejected, VideoError)
 _PATH_PATTERN = re.compile(r"(?:[A-Za-z]:)?[\\/][^\s'\"]+[\\/][^\s'\"]*")
-_PROGRESS_SHARE = 0.9  # engine progress is scaled into 0..this; previews take the rest
-_PREVIEW_PROGRESS = 0.95
-_FEEDBACK_VERDICTS = ("correct", "wrong", "missing")
-_PROFILE_FIELDS = (
-    "scene_label",
-    "illumination",
-    "visibility",
-    "object_scale",
-    "object_density",
-    "confidence",
-)
+_ZEROGPU_CRASH = "ZeroGPU worker error"  # title of an error whose message says nothing useful
+_MIN_PROGRESS_STEP = 0.01
+_TIME_DECIMALS, _BOX_DECIMALS = 3, 1
 
 Json = dict[str, Any]
 UrlFor = Callable[[Path], str]
@@ -89,21 +79,41 @@ def _events(events: Sequence[TraceEvent]) -> list[Json]:
     return [_event(e) for e in events]
 
 
+def _seconds(value: float) -> float:
+    return round(float(value), _TIME_DECIMALS)
+
+
+def summary_markdown(report: Json) -> str:
+    """The report as plain text for the fallback page."""
+    counts = ", ".join(f"{n} {name.replace('_', '-')}" for name, n in report["counts"].items())
+    lines = [f"**Road users seen:** {counts or 'none'}", "", "**Worth a look**", ""]
+    lines += [
+        f"- {format_time(e['t_peak'])}, {EVENT_NAMES[e['kind']][0]} ({e['certainty']}): "
+        f"{e['reason']}"
+        for e in report["events"]
+    ] or ["- Nothing was flagged by the checks that ran."]
+    skipped = [c for c in report["checks"] if not c["ran"]]
+    if skipped:
+        lines += ["", "**Not checked**", ""]
+        lines += [f"- {EVENT_NAMES[c['kind']][1].capitalize()}: {c['reason']}" for c in skipped]
+    return "\n".join(lines)
+
+
 class DiscernApi:
     def __init__(self, engine: Engine, url_for: UrlFor = file_url) -> None:
         self.engine = engine
         self._url_for = url_for
-        self._uploads: dict[str, tuple[str, Path]] = {}  # session id -> (kind, stored path)
-        self._annotated: dict[tuple[str, str], Path] = {}
 
     # ---- error handling ----------------------------------------------------------------------
 
     def _message(self, err: Exception) -> str:
-        if isinstance(err, KeyError):  # an unknown or malformed session id
-            return EXPIRED_ERROR
-        if isinstance(err, _SAFE_ERRORS):
+        from_gradio = type(err).__module__.partition(".")[0] in ("gradio", "spaces")
+        if isinstance(err, _SAFE_ERRORS) or (
+            from_gradio and getattr(err, "title", "") != _ZEROGPU_CRASH
+        ):
             root = self.engine.store.root
-            text = str(err).replace(str(root.parent), "<path>").replace(str(root), "<path>")
+            text = re.sub(r"<[^>]+>", "", str(getattr(err, "message", err)))
+            text = text.replace(str(root.parent), "<path>").replace(str(root), "<path>")
             return _PATH_PATTERN.sub("<path>", text)
         logger.error("request failed", exc_info=err)
         return GENERIC_ERROR
@@ -112,7 +122,7 @@ class DiscernApi:
         try:
             return call()
         except Exception as err:
-            if isinstance(err, (*_SAFE_ERRORS, KeyError)):
+            if isinstance(err, _SAFE_ERRORS):
                 logger.info("request refused: %s", err)
             return _fail(self._message(err))
 
@@ -126,12 +136,6 @@ class DiscernApi:
 
     def _optional_image(self, session_id: str, prefix: str, image: np.ndarray | None) -> str | None:
         return None if image is None else self._write_image(session_id, prefix, image)
-
-    def _upload(self, session_id: str) -> tuple[str, Path]:
-        self.engine.store.touch(session_id)  # KeyError for unknown, malformed or expired ids
-        if session_id not in self._uploads:
-            raise EngineError("nothing was uploaded for this session")
-        return self._uploads[session_id]
 
     # ---- endpoints ---------------------------------------------------------------------------
 
@@ -163,269 +167,156 @@ class DiscernApi:
             if not file:
                 raise EngineError("choose an image or a video first")
             source = Path(file)
-            session_id, stored = self.engine.register_upload(source)
-            kind = "image" if stored.suffix.lstrip(".").lower() in IMAGE_EXTENSIONS else "video"
-            self._uploads[session_id] = (kind, stored)
+            session = self.engine.register_upload(source)
             return {
                 "ok": True,
-                "session_id": session_id,
-                "kind": kind,
+                "session_id": session.id,
+                "kind": session.kind,
                 "name": source.name,
-                "size_bytes": stored.stat().st_size,
+                "size_bytes": session.media.stat().st_size,
             }
 
         return self._safe(run)
 
-    def clean(self, session_id: str) -> Json:
-        def run() -> Json:
-            kind, stored = self._upload(session_id)
-            if kind != "image":
-                raise EngineError("this upload is a video; ingest it instead")
-            result = self.engine.clean_image(stored, session_id)
-            profile = result.profile.model_dump(mode="json")
-            plan = result.plan
-            return {
-                "ok": True,
-                "original_url": self._url_for(stored),
-                "cleaned_url": self._write_image(session_id, "cleaned", result.cleaned),
-                "view_url": self._write_image(
-                    session_id, "view", result.view if result.view is not None else result.cleaned
-                ),
-                "detection_image": "restored" if plan.use_restored else "original",
-                "profile": {k: profile[k] for k in _PROFILE_FIELDS},
-                "plan": {
-                    "restorer": plan.restorer,
-                    "use_restored": plan.use_restored,
-                    "sr_factor": plan.sr_factor,
-                    "decisions": list(plan.decisions),
-                },
-                "events": _events(result.events),
-            }
-
-        return self._safe(run)
-
-    def detect(self, session_id: str, targets: str) -> Json:
-        def run() -> Json:
-            self._upload(session_id)
-            result = self.engine.clean_result(session_id)
-            out = self.engine.detect_targets(result, (targets or "").split(","))
-            return {
-                "ok": True,
-                "annotated_url": self._write_image(session_id, "annotated", out.annotated),
-                "detections": [
-                    {
-                        "label": d.label,
-                        "score": float(d.score),
-                        "box": [float(v) for v in d.box],
-                        "detector": d.detector,
-                    }
-                    for d in out.detections
-                ],
-                "events": _events(out.events),
-            }
-
-        return self._safe(run)
-
-    def ingest(self, session_id: str) -> Iterator[Json]:
-        """Yield progress dicts (increasing `progress`), then the final `stage: done` dict. The
-        engine runs in a worker thread that carries this thread's context variables (ZeroGPU
-        reads the caller's identity from them); errors arrive as one `ok: false` dict."""
-        updates: queue.Queue[tuple[str, Any]] = queue.Queue()
-        try:
-            kind, _ = self._upload(session_id)
-            if kind != "video":
-                raise EngineError("this upload is an image; clean it instead")
-        except Exception as err:
-            yield _fail(self._message(err))
-            return
-
-        def report(fraction: float, message: str) -> None:
-            updates.put(("progress", (fraction * _PROGRESS_SHARE, message)))
-
-        def work() -> None:
-            try:
-                updates.put(("session", self.engine.ingest_uploaded(session_id, report)))
-            except Exception as err:
-                updates.put(("error", err))
-
-        context = contextvars.copy_context()
-        thread = threading.Thread(target=context.run, args=(work,), daemon=True)
-        thread.start()
+    def analyse(self, session_id: str) -> Iterator[Json]:
+        """Progress dicts with increasing `progress`, then the report. An error arrives as one
+        `ok: false` dict."""
         last = -1.0
-        while True:
-            tag, payload = updates.get()
-            if tag == "progress":
-                fraction, message = payload
-                if fraction > last:
-                    last = fraction
+        try:
+            for item in streamed(lambda report: self.engine.analyse(session_id, report)):
+                if isinstance(item, Done):
+                    yield self._report(item.value)
+                elif item[0] >= last + _MIN_PROGRESS_STEP:
+                    last = item[0]
                     yield {
                         "ok": True,
                         "stage": "progress",
-                        "progress": fraction,
-                        "message": message,
+                        "progress": round(last, 3),
+                        "message": item[1],
                     }
-            elif tag == "error":
-                yield _fail(self._message(payload))
-                return
-            else:
-                break
-        thread.join()
-        session: VideoSession = payload
-        yield {
-            "ok": True,
-            "stage": "progress",
-            "progress": _PREVIEW_PROGRESS,
-            "message": "rendering shot previews",
-        }
-        yield self._safe(lambda: self._ingest_done(session))
+        except Exception as err:
+            yield _fail(self._message(err))
 
-    def _ingest_done(self, session: VideoSession) -> Json:
-        sid, ingest = session.session_id, session.ingest
-        pairs = self.engine.shot_previews(session)
+    def _report(self, session: Session) -> Json:
+        report, ingest = session.report, session.ingest
+        assert report is not None and ingest is not None and session.playable is not None
         shots = []
-        for i, shot in enumerate(ingest.shots):
-            plan = ingest.plans[shot.id]
-            before, after = pairs[i] if i < len(pairs) else (None, None)
+        for shot in report.shots:
+            plan = report.plans[shot.id]
+            before, after = ingest.previews.get(shot.id, (None, None))
+            profile = profile_from_plan(plan).model_dump(mode="json")
             shots.append(
                 {
                     "id": shot.id,
-                    "t_start": shot.t_start,
-                    "t_end": shot.t_end,
-                    "profile": profile_from_plan(plan).model_dump(mode="json"),
-                    "plan": {
-                        "restorer": plan.restorer,
-                        "use_restored": plan.use_restored,
-                        "sr_factor": plan.sr_factor,
-                        "decisions": list(plan.decisions),
-                    },
-                    "before_url": self._optional_image(sid, "before", before),
-                    "after_url": self._optional_image(sid, "after", after),
+                    "t_start": _seconds(shot.t_start),
+                    "t_end": _seconds(shot.t_end),
+                    "scene_label": profile["scene_label"],
+                    "illumination": profile["illumination"],
+                    "visibility": profile["visibility"],
+                    "restorer": plan.restorer,
+                    "used_restored": plan.use_restored,
+                    "before_url": self._optional_image(session.id, "before", before),
+                    "after_url": self._optional_image(session.id, "after", after),
                 }
             )
-        info = ingest.info
+        media_url = self._url_for(session.playable)
+        riders = {r.vehicle_track: r for r in report.riders}
         return {
             "ok": True,
             "stage": "done",
-            "duration": info.duration,
-            "fps": info.fps,
-            "width": info.width,
-            "height": info.height,
+            "kind": session.kind,
+            "media_url": media_url,
+            "poster_url": next((s["before_url"] for s in shots if s["before_url"]), None),
+            "duration": _seconds(report.duration),
+            "fps": _seconds(report.fps),
+            "width": report.width,
+            "height": report.height,
+            "analysed_fps": _seconds(report.analysed_fps),
+            "camera": {
+                "kind": report.camera.kind,
+                "median_shift": round(float(report.camera.median_shift), 5),
+            },
+            "counts": report.counts,
+            "checks": [c.model_dump() for c in report.checks],
+            "events": [
+                {
+                    "id": e.id,
+                    "kind": e.kind,
+                    "certainty": e.certainty,
+                    "t_start": _seconds(e.t_start),
+                    "t_end": _seconds(e.t_end),
+                    "t_peak": _seconds(e.t_peak),
+                    "track_ids": e.track_ids,
+                    "measurements": {
+                        k: _seconds(v) for k, v in e.measurements.items() if math.isfinite(v)
+                    },
+                    "reason": e.reason,
+                    "thumb_url": self._optional_image(
+                        session.id, "event", session.thumbs.get(e.id)
+                    ),
+                }
+                for e in report.events
+            ],
+            "tracks": [self._track(session.id, t, riders.get(t.id)) for t in report.tracks],
             "shots": shots,
-            "video_url": self._url_for(ingest.path),
-            "events": _events(self.engine.trace_events(sid)),
+            "seconds": round(session.seconds, 1),
+            "trace": _events(session.trace),
+        }
+
+    def _track(self, session_id: str, track: Track, rider: Rider | None = None) -> Json:
+        frames = sorted(track.frames)
+        judged = rider is not None and rider.bare_heads + rider.helmeted_heads > 0
+        return {
+            "id": track.id,
+            "label": track.label,
+            "t_start": _seconds(track.t_start),
+            "t_end": _seconds(track.t_end),
+            "mean_score": round(float(track.mean_score), 3),
+            "times": [_seconds(track.timestamps[i]) for i in frames],
+            "boxes": [[round(float(v), _BOX_DECIMALS) for v in track.frames[i]] for i in frames],
+            "crop_url": self._write_image(session_id, "crop", track.best_crops[0].image)
+            if track.best_crops
+            else None,
+            "riders": rider.riders if rider else None,
+            "bare_heads": rider.bare_heads if rider and judged else None,
         }
 
     def ask(self, session_id: str, question: str) -> Json:
         def run() -> Json:
-            self._upload(session_id)
-            session = self.engine.session(session_id)
-            answer, evidence = self.engine.ask(session, question or "")
-            result = (
-                None
-                if evidence.result_set_id is None
-                else session.conversation.result_sets[evidence.result_set_id]
-            )
-            crops = {t.track_id: t.crop for t in evidence.tracks}
-            tracks = (
-                [self._track(session_id, t, crops.get(t.id)) for t in result.tracks]
-                if result
-                else []
-            )
+            answer: Answer = self.engine.ask(session_id, question or "")
+            report, result = self.engine.session(session_id).report, answer.result
+            known = {t.id for t in report.tracks} if report else set()
+            tracks = result.tracks if result else []
             return {
                 "ok": True,
-                "answer": answer,
-                "grounded": evidence.grounded,
+                "answer": answer.text,
+                "grounded": result is not None and result.facts.grounded,
                 "clarification": result is None,
-                "result_set_id": evidence.result_set_id,
-                "evidence": {"tracks": tracks, "summary": self._summary(evidence, tracks)},
-                "events": _events(evidence.events),
+                "result_set_id": result.id if result else None,
+                "track_ids": [t.id for t in tracks if t.id in known],
+                "event_ids": [e.id for e in result.facts.events] if result else [],
+                "extra_tracks": [self._track(session_id, t) for t in tracks if t.id not in known],
+                "trace": _events(answer.trace),
             }
-
-        return self._safe(run)
-
-    def _track(self, session_id: str, track: Track, crop: np.ndarray | None) -> Json:
-        return {
-            "id": track.id,
-            "label": track.label,
-            "t_start": track.t_start,
-            "t_end": track.t_end,
-            "n_frames": len(track.frames),
-            "mean_score": track.mean_score,
-            "status": track.status,
-            "rationale": track.rationale,
-            "crop_url": None if crop is None else self._write_image(session_id, "crop", crop),
-        }
-
-    @staticmethod
-    def _summary(evidence: Evidence, tracks: list[Json]) -> str:
-        if evidence.result_set_id is None:
-            return "No evidence: the question needed clarification."
-        parts = [f"{len(tracks)} track(s) in the evidence"]
-        if evidence.count is not None:
-            parts.append(f"count {evidence.count}")
-        if not evidence.grounded:
-            parts.append("ungrounded description: not backed by detections or tracks")
-        return "; ".join(parts) + "."
-
-    def annotated_video(self, session_id: str, result_set_id: str) -> Json:
-        def run() -> Json:
-            self._upload(session_id)
-            session = self.engine.session(session_id)
-            if result_set_id not in session.conversation.result_sets:
-                raise EngineError("ask a question first")
-            key = (session_id, result_set_id)
-            path = self._annotated.get(key)
-            if path is None or not path.is_file():
-                rendered = self.engine.annotated_video(session, result_set_id)
-                path = rendered.with_name(
-                    f"annotated-{result_set_id}-{secrets.token_hex(8)}{rendered.suffix}"
-                )
-                rendered.replace(path)
-                self._annotated[key] = path
-            return {"ok": True, "video_url": self._url_for(path)}
-
-        return self._safe(run)
-
-    def trace(self, session_id: str) -> Json:
-        def run() -> Json:
-            self.engine.store.touch(session_id)
-            return {"ok": True, "events": _events(self.engine.trace_events(session_id))}
 
         return self._safe(run)
 
     def feedback(
         self,
         session_id: str,
-        result_set_id: str,
-        track_id: int | None,
+        event_id: int | None,
         verdict: str,
         note: str,
         retain_media: bool,
-        box: Sequence[float] | None = None,
-        label: str = "",
     ) -> Json:
-        """`box` and `label` are optional additions to the contract: a "missing" verdict needs the
-        visitor's box (the feedback schema requires it) and feedback on a track names its label."""
-
         def run() -> Json:
-            self.engine.store.touch(session_id)
-            if verdict not in _FEEDBACK_VERDICTS:
-                raise EngineError("the verdict must be correct, wrong or missing")
-            if box is not None and len(box) != 4:
-                raise EngineError("the box needs four numbers: x1, y1, x2, y2")
-            try:
-                item = Feedback(
-                    result_set_id=(result_set_id or "").strip(),
-                    verdict=verdict,
-                    track_id=None if track_id is None else int(track_id),
-                    box=None if box is None else (box[0], box[1], box[2], box[3]),
-                    label=(label or "").strip(),
-                    note=(note or "").strip(),
-                    retain_media=bool(retain_media),
-                )
-            except ValidationError as err:
-                raise EngineError(err.errors()[0]["msg"].removeprefix("Value error, ")) from None
-            self.engine.submit_feedback(session_id, item)
+            self.engine.submit_feedback(
+                session_id,
+                None if event_id is None else int(event_id),
+                verdict,
+                note or "",
+                retain_media is True,
+            )
             return {"ok": True}
 
         return self._safe(run)
@@ -436,9 +327,6 @@ class DiscernApi:
                 self.engine.delete_session(session_id)
             except KeyError:
                 pass  # already gone: the visitor's goal is met
-            self._uploads.pop(session_id, None)
-            for key in [k for k in self._annotated if k[0] == session_id]:
-                del self._annotated[key]
             return {"ok": True}
 
         return self._safe(run)

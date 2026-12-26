@@ -1,18 +1,32 @@
 """Answer composition (system-design 5.5): the VLM phrases an answer from Facts only, a verifier
 checks every number and timestamp in the text against Facts, and a deterministic template
-replaces the text on any mismatch (Claude.md invariant 1)."""
+replaces the text on any mismatch (Claude.md invariant 1). Answers about safety are written by code
+alone: a rephrased one could turn "not checked" into "no"."""
 
 import re
+from collections.abc import Sequence
 
 from discern.agent.llm_io import load_prompt, structured_call
 from discern.agent.schemas import AnswerText
 from discern.config.settings import Settings, load_settings
 from discern.models.roles import VLM
-from discern.query.schemas import Facts, TimeRange
+from discern.query.schemas import Facts, TimeRange, TrackFact
+from discern.road.schemas import EventKind
 from discern.trace import TraceCollector
 
 UNGROUNDED_LABEL = "Ungrounded (based on shot captions, not on verified detections):"
 VERIFY_NODE = "answer.verify"
+MAX_LISTED = 5  # tracks or events spelled out in one answer
+EVENT_NAMES: dict[EventKind, tuple[str, str]] = {
+    "possible_collision": ("possible collision", "possible collisions"),
+    "near_miss": ("near miss", "near misses"),
+    "no_helmet": ("two-wheeler with a bare-headed rider", "two-wheelers with bare-headed riders"),
+    "overloaded_two_wheeler": ("overloaded two-wheeler", "overloaded two-wheelers"),
+    "person_on_road": ("case of a person on the road", "cases of people on the road"),
+    "wrong_way": ("vehicle going the wrong way", "vehicles going the wrong way"),
+    "stopped_vehicle": ("stopped vehicle", "stopped vehicles"),
+}
+_IRREGULAR = {"person": "people", "bus": "buses", "lorry": "lorries"}
 
 _CLOCK = re.compile(r"\b(\d+):(\d{2})(?::(\d{2}))?(\.\d+)?")
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(seconds?|secs?|minutes?|mins?|s)\b", re.IGNORECASE)
@@ -42,6 +56,30 @@ def _span(r: TimeRange) -> str:
     return f"{format_time(r.start)} to {format_time(r.end)}"
 
 
+def _plural(name: str, n: int) -> str:
+    name = name.replace("auto_rickshaw", "auto-rickshaw")
+    if n == 1 or name in _IRREGULAR.values() or (name.endswith("s") and name != "bus"):
+        return name
+    return _IRREGULAR.get(name, f"{name}s")
+
+
+def _join(parts: Sequence[str]) -> str:
+    return " and ".join([", ".join(parts[:-1]), parts[-1]]) if len(parts) > 1 else "".join(parts)
+
+
+def _kinds(facts: Facts) -> str:
+    return _join([f"{n} {_plural(kind, n)}" for kind, n in facts.kinds.items()])
+
+
+def _seen(tracks: Sequence[TrackFact]) -> str:
+    listed = "; ".join(
+        f"track {t.track_id} ({_plural(t.label, 1)}) "
+        + _span(TimeRange(start=t.t_start, end=t.t_end))
+        for t in tracks[:MAX_LISTED]
+    )
+    return f"{listed}; and more" if len(tracks) > MAX_LISTED else listed
+
+
 def facts_summary(facts: Facts) -> str:
     """The facts as plain lines, for the answer prompt."""
     lines = [
@@ -51,12 +89,17 @@ def facts_summary(facts: Facts) -> str:
     ]
     if facts.count is not None:
         lines.append(f"Count: {facts.count}")
+    if facts.kinds:
+        lines.append(f"Of which: {_kinds(facts)}")
     if facts.relation:
         lines.append(f"Relation: {facts.relation}")
     lines += [
-        f"Track {t.track_id} ({t.label}): seen {_span(TimeRange(start=t.t_start, end=t.t_end))}"
-        for t in facts.tracks
+        f"Track {t.track_id} ({_plural(t.label, 1)}): seen "
+        + _span(TimeRange(start=t.t_start, end=t.t_end))
+        for t in facts.tracks[:MAX_LISTED]
     ]
+    if len(facts.tracks) > MAX_LISTED:
+        lines.append("There are more tracks than the ones listed here.")
     lines += [
         f"Pair: track {p.subject_track} and track {p.object_track} while "
         + ", ".join(_span(r) for r in p.time_ranges)
@@ -66,13 +109,43 @@ def facts_summary(facts: Facts) -> str:
     return "\n".join(lines)
 
 
+def safety_answer(facts: Facts) -> str:
+    """What the checks found, most urgent first, and which of them did not run and why."""
+    window = f" between {_span(facts.time_ranges[0])}".replace(" to ", " and ") if (
+        facts.time_ranges
+    ) else ""
+    lines = []
+    found = [e.kind for e in facts.events]
+    flagged = [
+        f"{found.count(k)} {EVENT_NAMES[k][found.count(k) > 1]}" for k in dict.fromkeys(found)
+    ]
+    if flagged:
+        lines.append(f"{_join(flagged)} {'was' if len(found) == 1 else 'were'} flagged{window}.")
+    for i, event in enumerate(facts.events[:MAX_LISTED]):
+        at = "Look first at" if i == 0 and len(found) > 1 else "At"
+        doubt = " This one needs a person to look." if event.certainty == "review" else ""
+        lines.append(f"{at} {format_time(event.t_peak)}: {event.reason}{doubt}")
+    if len(found) > MAX_LISTED:
+        lines.append("The report lists the rest.")
+    clear = [c for c in facts.checks if c.ran and c.kind not in found]
+    if clear:
+        names = " or ".join(EVENT_NAMES[c.kind][0] for c in clear)
+        lines.append(f"No {names} was flagged{window}.")
+    lines += dict.fromkeys(c.reason for c in facts.checks if c.ran and c.reason)
+    skipped: dict[str, list[str]] = {}  # reason -> what was not checked
+    for check in facts.checks:
+        if not check.ran:
+            skipped.setdefault(check.reason, []).append(EVENT_NAMES[check.kind][1])
+    lines += [f"Not checked: {_join(names)}. {reason}" for reason, names in skipped.items()]
+    return " ".join(lines)
+
+
 def template_answer(facts: Facts, context: str = "") -> str:
     """Deterministic answer from Facts alone. Contains only numbers that Facts holds."""
-    targets = " and ".join(facts.targets) or "objects"
-    seen = "; ".join(
-        f"track {t.track_id} ({t.label}) {_span(TimeRange(start=t.t_start, end=t.t_end))}"
-        for t in facts.tracks
-    )
+    if facts.query_type == "safety":
+        return safety_answer(facts)
+    targets = " and ".join(_plural(t, facts.count or 0) for t in facts.targets) or "objects"
+    seen = _seen(facts.tracks)
     if facts.query_type == "describe":
         captions = context.replace("\n- ", " ").removeprefix("- ")
         return captions or "No shot captions are available, so I cannot describe the video."
@@ -86,7 +159,9 @@ def template_answer(facts: Facts, context: str = "") -> str:
         )
         return f"Found {len(facts.pairs)} pair(s) where {facts.relation}: {pairs}."
     if facts.query_type == "count":
-        return f"I counted {facts.count} distinct {targets}." + (f" {seen}." if seen else "")
+        text = f"I counted {facts.count} {targets}"
+        text += f": {_kinds(facts)}." if facts.kinds else "."
+        return text + (f" {seen[0].upper()}{seen[1:]}." if seen else "")
     if facts.query_type == "refine":
         text = f"{facts.count} track(s) of {targets} remain."
         if facts.compared:
@@ -94,7 +169,7 @@ def template_answer(facts: Facts, context: str = "") -> str:
         return text + (f" {seen}." if seen else "")
     if not facts.tracks:  # locate, temporal
         return f"No {targets} was found."
-    return f"Found {len(facts.tracks)} object(s) matching {targets}: {seen}."
+    return f"Found {facts.count} {targets}: {seen}."
 
 
 # ---- verifier ---------------------------------------------------------------------------------
@@ -129,9 +204,9 @@ def _allowed(facts: Facts) -> tuple[list[float], set[int], set[int]]:
     reference, so it does not make the same number a valid count."""
     ranges = [TimeRange(start=t.t_start, end=t.t_end) for t in facts.tracks] + facts.time_ranges
     times = [x for r in ranges for x in (r.start, r.end, r.end - r.start)]
-    quantities = {len(facts.tracks), *facts.compared.values()}
+    quantities = {*facts.compared.values(), *facts.kinds.values()}
     if facts.pairs:  # no pairs must not make "zero" a valid claim
-        quantities.add(len(facts.pairs))
+        quantities |= {len(facts.pairs), len(facts.tracks)}
     if facts.count is not None:
         quantities.add(facts.count)
     ids = {t.track_id for t in facts.tracks}
@@ -180,6 +255,8 @@ def compose_answer(
     Ungrounded answers carry `UNGROUNDED_LABEL`."""
     settings = settings or load_settings()
     template = template_answer(facts, context)
+    if facts.query_type == "safety":
+        return template
     text = structured_call(
         vlm,
         load_prompt("answer"),

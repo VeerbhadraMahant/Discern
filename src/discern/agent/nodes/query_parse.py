@@ -8,6 +8,8 @@ from pydantic import BaseModel
 
 from discern.agent.llm_io import load_prompt, structured_call
 from discern.models.roles import VLM
+from discern.query.answer import extract_numbers
+from discern.query.road import asked_checks
 from discern.query.schemas import QueryPlan, ResultSetSummary
 from discern.trace import TraceCollector
 
@@ -42,6 +44,9 @@ def query_parse(
 ) -> QueryPlan | Clarification:
     """Parse a question into a plan. Fallback: a describe query carrying the raw question.
 
+    Code has the last word on two things a wrong plan would turn into a false "no": a question that
+    names a safety check is answered from the report, and a time span needs a number to come from.
+
     A refine without a source, or any reference to a result set that does not exist, returns a
     `Clarification` listing the available results.
     """
@@ -53,7 +58,13 @@ def query_parse(
         QueryPlan,
         lambda: QueryPlan(query_type="describe"),
         trace,
-    ).model_copy(update={"question": question})
+    )
+    if not any(extract_numbers(question)):
+        plan = plan.model_copy(update={"time_range": None})
+    checks = asked_checks(question)
+    if checks is not None:
+        plan = QueryPlan(query_type="safety", checks=checks, time_range=plan.time_range)
+    plan = plan.model_copy(update={"question": question})
     known = {s.id for s in summaries}
     unresolved = [r for r in _references(plan) if r not in known]
     if unresolved or (plan.query_type == "refine" and not plan.source_result_set):

@@ -74,7 +74,7 @@ def probe(path: Path) -> VideoInfo:
             raise VideoError("this video is damaged and could not be decoded") from err
         if first is None or duration <= 0:
             raise VideoError("this video is empty")
-        width, height = _upright_size(first)
+        width, height = upright_size(first)
     return VideoInfo(fps=fps, duration=duration, width=width, height=height, frame_count=frames)
 
 
@@ -105,7 +105,7 @@ def _quarter_turns(frame: av.video.frame.VideoFrame) -> int:
     return round(frame.rotation / 90) % 4
 
 
-def _upright_size(frame: av.video.frame.VideoFrame) -> tuple[int, int]:
+def upright_size(frame: av.video.frame.VideoFrame) -> tuple[int, int]:
     size = frame.width, frame.height
     return size if _quarter_turns(frame) % 2 == 0 else size[::-1]
 
@@ -172,7 +172,7 @@ def iter_sampled_frames(
                 if next_time <= t:  # a timestamp gap or offset: restart the grid at this frame
                     next_time = t + step
                 if only is None or index in only:
-                    original = _upright_size(frame)
+                    original = upright_size(frame)
                     size = size or working_size(*original, max_long_side)
                     yield SampledFrame(
                         index=index, time=t, image=upright_rgb(frame, size), original_size=original

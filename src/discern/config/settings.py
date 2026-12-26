@@ -55,15 +55,14 @@ class QueryThresholds(_Frozen):
     direction_ratio: float
     overlap_ratio: float
     region_min_fraction: float
+    scan_fps: float
 
 
 class GpuSeconds(_Frozen):
     """Duration requested for each GPU-decorated call (ZeroGPU `duration`)."""
 
-    clean_image: int
-    detect: int
-    ingest: int
-    index: int
+    analyse: int
+    analyse_per_second: float  # added for every second of clip
     ask: int
 
 
