@@ -215,6 +215,17 @@ def test_dashcam_person_in_the_path_is_flagged_and_on_the_side_is_not() -> None:
     assert event.track_ids == [1]
 
 
+def test_checks_that_could_not_measure_motion_say_so() -> None:
+    sparse = traffic()
+    for car in sparse:  # two frames per second: too few to follow any movement
+        for i in [i for i in car.frames if i % 15]:
+            del car.frames[i], car.timestamps[i], car.scores[i]
+    for camera in (FIXED, MOVING):
+        _, checks = run(sparse, camera=camera)
+        for kind in ("possible_collision", "near_miss", "person_on_road", "wrong_way"):
+            assert not checks[kind].ran and checks[kind].reason, kind
+
+
 # wrong way
 
 

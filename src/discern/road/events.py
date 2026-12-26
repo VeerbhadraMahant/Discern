@@ -39,6 +39,7 @@ from discern.road.schemas import (
 from discern.video.types import Track
 
 CONTACT_KINDS: tuple[EventKind, EventKind] = ("possible_collision", "near_miss")
+RIDER_KINDS: tuple[EventKind, EventKind] = ("no_helmet", "overloaded_two_wheeler")
 TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
 FOOT_MARGIN = 0.1  # of the own height: boxes of a hider and the hidden rarely meet exactly
@@ -51,6 +52,7 @@ STILL = 0.4  # own lengths of drift allowed while standing: jitter and passing o
 WAIT_SECONDS = 2.0  # a stop this long by another vehicle nearby means a queue or a waiting place
 QUEUE_REACH = 3.0  # mean lengths between the feet of neighbours in a queue
 NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
+NO_MOTION = "Every road user was too small, cut off or sampled too rarely to measure its motion."
 NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
 
 Found = tuple[list[SafetyEvent], Check]
@@ -102,7 +104,13 @@ def run_checks(
     ]
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
-    return numbered, [check for _, check in found]
+    checks = [check for _, check in found]
+    if usable and not paths:
+        checks = [
+            c if c.kind in RIDER_KINDS else Check(kind=c.kind, ran=False, reason=NO_MOTION)
+            for c in checks
+        ]
+    return numbered, checks
 
 
 def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Found:
