@@ -139,12 +139,15 @@ def test_a_flicker_track_never_raises_an_event() -> None:
 # person on the road
 
 
-def traffic(y: float = 420, vx: float = 300, n: int = 5, first_id: int = 20) -> list[Track]:
+def traffic(
+    y: float = 420, vx: float = 300, n: int = 5, first_id: int = 20, t0: float = 0.0
+) -> list[Track]:
     """Cars driving one after another along the same lane, spaced two seconds apart."""
     start = -60 if vx > 0 else W + 60
     return [
-        track(first_id + k, "car", line(start, y, vx, t0=2.0 * k), t0=2.0 * k, t1=2.0 * k + 4.6)
+        track(first_id + k, "car", line(start, y, vx, t0=t), t0=t, t1=t + 4.6)
         for k in range(n)
+        for t in [t0 + 2.0 * k]
     ]
 
 
@@ -161,7 +164,7 @@ def test_person_standing_in_the_lane_is_one_event() -> None:
     # detection drops out for half a second and comes back
     for i in [i for i, t in walker.timestamps.items() if 4.5 < t < 5.0]:
         del walker.frames[i], walker.timestamps[i], walker.scores[i]
-    lanes = [*traffic(395), *traffic(420, first_id=40), *traffic(445, first_id=60)]
+    lanes = [*traffic(400), *traffic(415, first_id=40, t0=0.7), *traffic(430, first_id=60, t0=1.3)]
     events, checks = run([*lanes, walker])
     [event] = on_road(events)
     assert event.track_ids == [1] and event.certainty == "likely"

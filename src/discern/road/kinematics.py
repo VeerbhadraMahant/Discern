@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from discern.road.schemas import IDENTITY, MOTOR_VEHICLES, CameraMotion
 from discern.video.types import Track
 
-Floats = NDArray[np.float64]
+Floats = NDArray[np.floating]
 Ints = NDArray[np.int64]
 Bools = NDArray[np.bool_]
 
@@ -20,7 +20,7 @@ BORDER = 0.005  # a box within this fraction of the frame edge is cut off and it
 MIN_HEIGHT = 0.03  # of the frame height: jitter dominates the motion of anything smaller
 RESHAPE = 0.5  # per second: width and height drifting apart faster than this means an occluder
 CORE = 0.7  # central part of a footprint; box corners often lie beside the road user, not under it
-GRID_COLUMNS = 64
+GRID_COLUMNS = 128  # a metre of road depth is only a few pixels tall at a distance
 ROAD_MIN_VEHICLES = 2  # one vehicle alone may have driven over a pavement
 FLOW_AGREEMENT = 0.9  # length of the mean unit direction: below this the traffic in a cell is mixed
 
@@ -160,7 +160,13 @@ class RoadMap:
     """What moving vehicles teach about the road (fixed camera): how many drove over each cell of
     a coarse grid, and in which direction."""
 
-    def __init__(self, paths: Iterable[Path], frame_size: tuple[int, int], moving: float) -> None:
+    def __init__(
+        self,
+        paths: Iterable[Path],
+        hidden: dict[int, Bools],
+        frame_size: tuple[int, int],
+        moving: float,
+    ) -> None:
         self.cell = frame_size[0] / GRID_COLUMNS
         self.shape = (int(np.ceil(frame_size[1] / self.cell)), GRID_COLUMNS)
         self.vehicles = np.zeros(self.shape, dtype=np.int64)
@@ -169,8 +175,9 @@ class RoadMap:
         for p in paths:
             if p.label not in MOTOR_VEHICLES:
                 continue
-            going = np.flatnonzero(p.speed >= moving)
-            direction = np.zeros((*self.shape, 2))
+            # a vehicle whose wheels are hidden seems to stand further away than it does
+            going = np.flatnonzero((p.speed >= moving) & ~hidden[p.id])
+            direction = np.zeros((*self.shape, 2), dtype=np.float32)
             for i in going:
                 direction[self.footprint(p.box[i])] += p.vel[i] / np.hypot(*p.vel[i])
             length = np.hypot(direction[..., 0], direction[..., 1])
