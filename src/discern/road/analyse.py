@@ -11,7 +11,7 @@ from discern.road.motion import CameraMotionEstimator
 from discern.road.riders import TWO_WHEELERS, View, find_riders, judge_helmets, rider_view
 from discern.road.schemas import CameraMotion, Check, Rider, SafetyEvent, SafetyReport
 from discern.trace import TraceCollector
-from discern.video.io import NATIVE_SIZE, is_image, iter_sampled_frames
+from discern.video.io import NATIVE_SIZE, is_image, iter_sampled_frames, working_size
 from discern.video.pipeline import VideoIngest
 from discern.video.tracks import TrackBuilder, merge_tracks
 from discern.video.types import Track
@@ -41,15 +41,17 @@ def _held(track: Track) -> Track:
     )
 
 
-def _clear_views(rider: Rider, tracks: dict[int, Track]) -> list[int]:
-    """Frames in which the riders are largest, spread out: neighbouring frames repeat an error."""
+def _clear_views(rider: Rider, tracks: dict[int, Track], min_height: float) -> list[int]:
+    """Frames in which the riders are largest and at least `min_height` pixels of the original
+    frame tall, spread out: neighbouring frames repeat an error."""
     people = [tracks[p].frames for p in rider.person_tracks]
     height = {
         i: max(p[i].height for p in people if i in p)
         for i in tracks[rider.vehicle_track].frames
         if any(i in p for p in people)
     }
-    pool = sorted(sorted(height, key=lambda i: -height[i])[:CLEAR_POOL])
+    tall = [i for i in height if height[i] >= min_height]
+    pool = sorted(sorted(tall, key=lambda i: -height[i])[:CLEAR_POOL])
     return pool[:: max(1, len(pool) // VIEWS_PER_RIDER)]
 
 
@@ -59,9 +61,13 @@ def _rider_views(
     """Clear views of each two-wheeler, cut from full-resolution frames: a head is a few pixels
     wide, so the downscaled working copy would lose it."""
     by_id = {t.id: t for t in tracks}
+    info, long_side = ingest.info, ingest.settings.profile.max_long_side_px
+    # The floor is set in pixels of the working frame; full resolution only sharpens the crop.
+    shrunk = working_size(info.width, info.height, long_side)[0] / info.width
+    min_height = ingest.settings.thresholds.road.rider_min_height_px / shrunk
     wanted: dict[int, list[Rider]] = {}
     for rider in riders:
-        for index in _clear_views(rider, by_id):
+        for index in _clear_views(rider, by_id, min_height):
             wanted.setdefault(index, []).append(rider)
     views: dict[int, list[View]] = {}
     fps = ingest.settings.profile.sample_fps

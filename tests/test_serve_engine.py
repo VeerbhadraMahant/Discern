@@ -436,6 +436,17 @@ def test_anything_else_is_searched_for_with_ids_that_do_not_clash(
     assert len(answer.result.tracks[0].frames) <= 7
 
 
+def test_the_road_detector_takes_no_part_in_open_questions(
+    tmp_path: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine, sid = ready(
+        tmp_path, clip, '{"query_type": "count", "targets": ["dog"]}', '{"answer": "No dogs."}'
+    )
+    assert SETTINGS.profile.models["detector_road"] not in engine.detectors
+    monkeypatch.setattr(RoadDetector, "detect", lambda *a: pytest.fail("used for a question"))
+    assert engine.ask(sid, "How many dogs are there?").text == "No dogs."
+
+
 def test_the_index_is_built_by_the_first_question_that_needs_it(
     tmp_path: Path, clip: Path
 ) -> None:

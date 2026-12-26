@@ -261,10 +261,16 @@ class Engine:
 
     @property
     def detectors(self) -> LazyRoles:
-        """Detectors keyed by registry entry name."""
+        """Open-vocabulary detectors keyed by registry entry name. `detector_road` knows only the
+        COCO classes and belongs to the safety analysis."""
         models = self.settings.profile.models
         return LazyRoles(
-            self._get_manager, {n: (r, n) for r, n in models.items() if r.startswith("detector_")}
+            self._get_manager,
+            {
+                n: (r, n)
+                for r, n in models.items()
+                if r.startswith("detector_") and r != "detector_road"
+            },
         )
 
     @property

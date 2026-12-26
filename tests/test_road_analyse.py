@@ -103,10 +103,18 @@ def test_a_clip_gives_counts_riders_events_and_every_check(clip: Path) -> None:
 
 def test_helmet_crops_come_from_full_resolution_frames(clip: Path) -> None:
     helmets = BareHeads()
-    report = run(ingest(clip, max_long_side=160), helmets)
+    report = run(ingest(clip, max_long_side=280), helmets)
     assert report.width == SIZE[0]
     assert 3 <= len(helmets.crops) <= 10
-    assert all(height > 100 for _, height in helmets.crops)  # 50 px if downscaled
+    assert all(height > 125 for _, height in helmets.crops)  # 115 px if downscaled
+
+
+def test_the_rider_height_floor_counts_pixels_of_the_working_frame(clip: Path) -> None:
+    helmets = BareHeads()
+    report = run(ingest(clip, max_long_side=160), helmets)  # 70 px tall, 35 in this frame
+    assert helmets.crops == []
+    check = next(c for c in report.checks if c.kind == "no_helmet")
+    assert not check.ran and "large and clear enough" in check.reason
 
 
 def test_without_the_helmet_model_the_check_is_not_run_and_says_why(clip: Path) -> None:
