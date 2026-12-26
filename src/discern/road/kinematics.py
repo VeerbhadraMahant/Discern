@@ -72,7 +72,7 @@ def build_path(track: Track, camera: CameraMotion, frame_size: tuple[int, int]) 
     seen, seen_rate = _line_fit(t, raw)
     stabilised, zoom = _stabilise(raw, frame, camera)
     box, rate = _line_fit(t, stabilised)
-    if camera.kind == "moving":  # driving forward shrinks the reference frame without end
+    if camera.kind != "fixed":  # driving forward shrinks the reference frame without end
         box, rate = box / zoom[:, None], rate / zoom[:, None]
     # An occluder hides one side of a road user, which moves only the edge it covers. Real motion
     # moves both edges, so the smaller agreeing one is what is certain.

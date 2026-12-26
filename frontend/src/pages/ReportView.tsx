@@ -69,6 +69,8 @@ function Section({ title, id, children }: { title: string; id?: string; children
 }
 
 /** One report page for a live analysis (`live`) and for a recorded sample (`sample`). */
+const CAMERA = { fixed: "fixed camera", moving: "moving camera", unknown: "camera movement not measurable" };
+
 export function ReportView({ report, name, live, sample }: { report: Report; name: string; live?: LiveActions; sample?: Pick<SampleReport, "source" | "asks"> }) {
   const isVideo = report.kind === "video";
   const [playback] = useState(() => new Playback(isVideo ? report.duration : 0));
@@ -149,7 +151,7 @@ export function ReportView({ report, name, live, sample }: { report: Report; nam
           <p className="mt-1 text-[15px]">
             {sample && <strong className="font-semibold">Recorded sample, a real analysis. </strong>}
             {name}
-            {isVideo && `, ${formatTime(report.duration)} long, ${report.camera.kind === "fixed" ? "fixed camera" : "moving camera"}, analysed at ${Number(report.analysed_fps.toFixed(1))} frames a second`}
+            {isVideo && `, ${formatTime(report.duration)} long, ${CAMERA[report.camera.kind]}, analysed at ${Number(report.analysed_fps.toFixed(1))} frames a second`}
           </p>
         </div>
 

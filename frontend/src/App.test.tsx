@@ -108,7 +108,11 @@ describe("checkFile", () => {
     expect(await checkFile(CLIP, limits, async () => null)).toBeNull();
   });
   it("names the problem and the limit", async () => {
-    expect(await checkFile(new File(["x"], "a.pdf", { type: "application/pdf" }), limits)).toMatch(/not a video or a picture/);
+    expect(await checkFile(new File(["x"], "a.pdf", { type: "application/pdf" }), limits)).toMatch(/cannot be read here/);
+    // the analyser refuses these, so they must not be uploaded first
+    for (const name of ["a.mkv", "a.heic"]) {
+      expect(await checkFile(new File(["x"], name), limits)).toMatch(/cannot be read here/);
+    }
     expect(await checkFile(new File([], "a.mp4"), limits)).toMatch(/is empty/);
     expect(await checkFile(new File([new Uint8Array(1024 * 1024 + 1)], "a.jpg", { type: "image/jpeg" }), limits)).toMatch(/the limit is 1 MB/);
     expect(await checkFile(CLIP, limits, async () => 75)).toMatch(/is 1:15 long and the limit is 1:00/);

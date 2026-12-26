@@ -72,12 +72,12 @@ def test_moving_road_users_do_not_move_the_camera() -> None:
     assert estimator.result().kind == "fixed"
 
 
-def test_a_blank_view_gives_no_motion() -> None:
+def test_a_blank_view_does_not_say_whether_the_camera_moves() -> None:
     estimator = CameraMotionEstimator(THRESHOLDS)
     for i in range(5):
         estimator.update(sampled(i, np.zeros((SIZE[1], SIZE[0], 3), np.uint8)), [])
     motion = estimator.result()
-    assert motion.kind == "fixed" and motion.median_shift == 0.0
+    assert motion.kind == "unknown" and motion.median_shift == 0.0
     assert to_reference(motion, 4, (10.0, 20.0)) == (10.0, 20.0)
 
 

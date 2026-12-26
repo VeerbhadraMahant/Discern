@@ -177,7 +177,9 @@ def track_video(
         span.decision = f"{len(raw)} tracks"
     with trace.span("reid") as span:
         span.input_summary = f"tracks={len(raw)}"
-        merged = merge_tracks(raw, embedder, thresholds.video)
+        merged = merge_tracks(
+            raw, embedder, thresholds.video, [s.t_start for s in ingest.shots[1:]]
+        )
         span.decision = f"{len(raw)} -> {len(merged)} tracks"
     result: list[Track] = []
     for track in merged:

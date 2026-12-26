@@ -42,7 +42,7 @@ export const CHECKS: Record<EventKind, { name: string; flags: string; needs: str
     name: "Stopped vehicle",
     flags: "A vehicle stands still for eight seconds or more where traffic normally moves.",
     needs: "A fixed camera, and traffic that shows what is normal",
-    limit: "Vehicles waiting in a queue are left out on purpose.",
+    limit: "Vehicles waiting in a queue, and those that never move during the clip, are left out on purpose.",
   },
 };
 export const EVENT_KINDS = Object.keys(CHECKS) as EventKind[];

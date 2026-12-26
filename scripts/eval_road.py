@@ -9,8 +9,9 @@ import argparse
 import json
 from pathlib import Path
 
-from discern.eval.datasets import DATA_DIR
 from discern.eval.road_metrics import Report, RoadLabel, summarise
+
+LABELS = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "road_labels"
 
 
 def _row(name: str, *values: float | None) -> None:
@@ -25,7 +26,7 @@ def _header(*names: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("reports", type=Path)
-    ap.add_argument("--labels", type=Path, default=DATA_DIR / "road" / "labels")
+    ap.add_argument("--labels", type=Path, default=LABELS)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
 

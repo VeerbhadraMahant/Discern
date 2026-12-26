@@ -177,12 +177,15 @@ def _reappears(lost: Track, found: Track) -> bool:
 
 
 def merge_tracks(
-    tracks: Sequence[Track], embedder: Embedder, thresholds: VideoThresholds
+    tracks: Sequence[Track],
+    embedder: Embedder,
+    thresholds: VideoThresholds,
+    cuts: Sequence[float] = (),
 ) -> list[Track]:
     """Merge a track into an earlier one when the labels match, the gap between them is at most
-    `reid_max_gap_seconds`, they do not overlap in time, it reappears where the earlier one was
-    heading, and the cosine similarity of their mean crop embeddings is at least `reid_cosine`.
-    The best earlier candidate wins."""
+    `reid_max_gap_seconds`, they do not overlap in time, none of the `cuts` (seconds) lies between
+    them, it reappears where the earlier one was heading, and the cosine similarity of their mean
+    crop embeddings is at least `reid_cosine`. The best earlier candidate wins."""
     chains: list[Track] = []
     ends: list[float] = []  # t_end of each chain
     embeddings: dict[int, npt.NDArray[np.float64]] = {}  # chain index -> embedding, when needed
@@ -193,6 +196,7 @@ def merge_tracks(
             for i, chain in enumerate(chains)
             if chain.label == track.label
             and 0 < start - ends[i] <= thresholds.reid_max_gap_seconds
+            and not any(ends[i] < cut <= start for cut in cuts)
             and _reappears(chain, track)
         ]
         if not candidates:

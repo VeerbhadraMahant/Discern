@@ -77,6 +77,24 @@ def test_a_frame_number_the_model_made_up_stays_inside_the_window(clip: VideoIng
     assert at == end
 
 
+@pytest.mark.parametrize(
+    "incomplete", ['{"hit": true}', '{"what_happens": "a car hits a van", "hit": true}']
+)
+def test_a_hit_without_frame_or_description_still_counts(
+    clip: VideoIngest, incomplete: str
+) -> None:
+    assert len(watch(clip, incomplete, says(3), says(), says(), says()).hits) == 1
+    assert len(watch(clip, says(3), incomplete, says(), says(), says()).hits) == 1
+
+
+def test_a_collision_check_that_could_not_measure_ran_once_the_model_looked() -> None:
+    unmeasured = [Check(kind="possible_collision", ran=False, reason="Too small.")]
+    _, (looked,) = with_crashes([], unmeasured, CrashWatch(asked=4))
+    assert looked.ran and looked.reason.startswith("Too small. Only the vision model")
+    _, (blind,) = with_crashes([], unmeasured, CrashWatch(asked=4, unanswered=4))
+    assert not blind.ran
+
+
 def test_an_image_is_not_asked_about(tmp_path: Path) -> None:
     path = tmp_path / "photo.png"
     PILImage.fromarray(moving_box_frames(1)[0]).save(path)

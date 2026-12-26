@@ -31,6 +31,8 @@ REASON = (
     "The vision model saw something being hit here. It does not say which road users were "
     "involved, and it is sometimes wrong, so watch the moment."
 )
+UNSAID = "Something is hit."  # the claim to doubt when a hit comes without a description
+ONLY_SEEN = "Only the vision model looked for collisions here."
 UNANSWERED = "The vision model could not judge {} of {} moments, so a crash may be missed."
 
 
@@ -67,24 +69,26 @@ def watch_for_crashes(
     watch = CrashWatch()
     if is_image(ingest.path):
         return watch
+    # shortcut: every frame stays in memory, about 1 GB for 10 minutes; stream them for longer clips
     shots: dict[int, list[SampledFrame]] = {}
     for frame in iter_sampled_frames(
         ingest.path, PER_SECOND, LONG_SIDE_PX, decode_limit(ingest.settings)
     ):
         shots.setdefault(ingest.shot_at(frame.time).id, []).append(frame)
 
-    def contact(prompt: Prompt, window: Sequence[SampledFrame], claim: str = "") -> CrashCheck:
+    def contact(prompt: Prompt, window: Sequence[SampledFrame], claim: str) -> CrashCheck:
         seconds = window[-1].time - window[0].time
         answer = structured_call(
             vlm,
             prompt,
-            {"n": len(window), "seconds": f"{seconds:.1f}"} | ({"claim": claim} if claim else {}),
+            {"n": len(window), "seconds": f"{seconds:.1f}", "claim": claim or UNSAID},
             CrashCheck,
             CrashCheck,
             trace,
             [_numbered(frame.image, i) for i, frame in enumerate(window, start=1)],
         )
-        number = min(max(answer.hit_frame or 1, 1), len(window))
+        # a hit without a usable frame number is taken to be in the middle
+        number = min(max(answer.hit_frame or 0, 0) or len(window) // 2 + 1, len(window))
         # contact in frame 1 is what an earlier window saw, or the wreck it left behind
         return answer.model_copy(update={"hit": answer.hit and number > 1, "hit_frame": number})
 
@@ -92,7 +96,7 @@ def watch_for_crashes(
     windows = [(f, i) for f in shots.values() if len(f) > 1 for i in _starts(len(f))]
     for frames, i in windows:
         window = frames[i : i + FRAMES]
-        answer = contact(look, window)
+        answer = contact(look, window, "")
         if answer.hit:
             at = i + (answer.hit_frame or 1) - 1
             first = min(max(0, at - FRAMES // 2), max(0, len(frames) - FRAMES))
@@ -129,11 +133,23 @@ def with_crashes(
         )
     ]
     merged = sorted([*events, *seen], key=lambda e: e.t_start)
-    if watch.unanswered:
-        note = UNANSWERED.format(watch.unanswered, watch.asked)
-        checks = [
-            c.model_copy(update={"reason": f"{c.reason} {note}".strip()})
-            if c.kind == "possible_collision" else c
-            for c in checks
-        ]
-    return [e.model_copy(update={"id": i}) for i, e in enumerate(merged, start=1)], list(checks)
+    looked = watch.asked > watch.unanswered
+    checked = [
+        c.model_copy(
+            update={
+                "ran": c.ran or looked,
+                "reason": " ".join(
+                    note
+                    for note, applies in (
+                        (c.reason, c.reason),
+                        (ONLY_SEEN, looked and not c.ran),
+                        (UNANSWERED.format(watch.unanswered, watch.asked), watch.unanswered),
+                    )
+                    if applies
+                ),
+            }
+        )
+        if c.kind == "possible_collision" else c
+        for c in checks
+    ]
+    return [e.model_copy(update={"id": i}) for i, e in enumerate(merged, start=1)], checked

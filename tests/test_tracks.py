@@ -159,6 +159,12 @@ def test_reid_does_not_bridge_gaps_longer_than_the_maximum() -> None:
     assert len(merge_tracks(tracks, ColourEmbedder(), VIDEO)) == 2
 
 
+def test_reid_does_not_join_tracks_across_a_cut() -> None:
+    a, b = build(broken_track_frames(gap=5))
+    assert len(merge_tracks([a, b], ColourEmbedder(), VIDEO, [b.t_start])) == 2
+    assert len(merge_tracks([a, b], ColourEmbedder(), VIDEO, [b.t_end])) == 1
+
+
 def test_reid_requires_matching_labels() -> None:
     a, b = build(broken_track_frames(gap=5))
     b = b.model_copy(update={"label": "truck"})

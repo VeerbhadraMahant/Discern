@@ -56,6 +56,11 @@ NO_RIDER_MATCHED = "Two-wheelers were seen, but nobody could be made out riding 
 NO_ROAD = "Too few moving vehicles were seen to learn where the road is."
 NO_MOTION = "Every road user was too small, cut off or sampled too rarely to measure its motion."
 NEEDS_FIXED = "The camera moves, and this check needs a fixed camera."
+CAMERA_UNKNOWN = "The background shows too little to tell whether the camera moves"
+NEEDS_KNOWN = f"{CAMERA_UNKNOWN}, and this check needs a fixed camera."
+MOVING_CAVEAT = "Between other road users this is less certain from a moving camera."
+UNKNOWN_CAVEAT = f"{CAMERA_UNKNOWN}, so the danger to a camera vehicle itself was not checked."
+NEVER_MOVES = "A vehicle that stands still for the whole view counts as parked and is not flagged."
 
 Found = tuple[list[SafetyEvent], Check]
 
@@ -67,8 +72,10 @@ def run_checks(
     frame_size: tuple[int, int],
     duration: float,
     thresholds: RoadThresholds,
+    cuts: Sequence[float] = (),
 ) -> tuple[list[SafetyEvent], list[Check]]:
-    """All events of a clip in time order, and one row per check in EventKind order."""
+    """All events of a clip in time order, and one row per check in EventKind order. The road and
+    its traffic are learned anew after each of the `cuts` (seconds): it is another view."""
     usable = {
         t.id: t
         for t in tracks
@@ -88,11 +95,20 @@ def run_checks(
         if p.label == "person" and not (fixed and np.median(p.speed) >= RUNNING_SPEED)
     ]
     contacts = pair_events(everyone, not fixed, thresholds)
-    if not fixed:
+    if camera.kind == "moving":
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
     contacts = one_per_situation(contacts)
-    road = RoadMap(paths, hidden, frame_size, thresholds.moving_speed) if fixed else None
-    caveat = "" if fixed else "Between other road users this is less certain from a moving camera."
+    caveat = {"fixed": "", "moving": MOVING_CAVEAT, "unknown": UNKNOWN_CAVEAT}[camera.kind]
+    per_view = []
+    for view, seconds in _views(paths, cuts, duration):
+        ids = {p.id for p in view}
+        road = RoadMap(view, hidden, frame_size, thresholds.moving_speed) if fixed else None
+        on_foot = [(p, afoot) for p, afoot in walkers if p.id in ids]
+        per_view.append((
+            _person_on_road(on_foot, road, frame_size, thresholds),
+            _wrong_way(view, hidden, road, thresholds),
+            _stopped(view, road, seconds, thresholds),
+        ))
     found: list[Found] = [
         *(
             ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True, reason=caveat))
@@ -100,9 +116,7 @@ def run_checks(
         ),
         _no_helmet(ridden),
         _overloaded(ridden, thresholds),
-        _person_on_road(walkers, road, frame_size, thresholds),
-        _wrong_way(paths, hidden, road, thresholds),
-        _stopped(paths, road, duration, thresholds),
+        *(_over_views(results) for results in zip(*per_view, strict=True)),
     ]
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
     numbered = [e.model_copy(update={"id": i}) for i, e in enumerate(events, start=1)]
@@ -114,12 +128,40 @@ def run_checks(
             Check(kind=c.kind, ran=not parked, reason=why) if c.kind in RIDER_KINDS else c
             for c in checks
         ]
+    if camera.kind == "unknown":
+        checks = [
+            c.model_copy(update={"reason": NEEDS_KNOWN}) if c.reason == NEEDS_FIXED else c
+            for c in checks
+        ]
     if usable and not paths:
         checks = [
             c if c.kind in RIDER_KINDS else Check(kind=c.kind, ran=False, reason=NO_MOTION)
             for c in checks
         ]
     return numbered, checks
+
+
+def _views(
+    paths: Sequence[Path], cuts: Sequence[float], duration: float
+) -> list[tuple[list[Path], float]]:
+    """(the road users, the seconds it lasts) of every view between two cuts that shows any."""
+    view_of = np.searchsorted(cuts, [p.t[0] for p in paths], side="right")
+    views = [
+        ([p for p, view in zip(paths, view_of, strict=True) if view == i], float(seconds))
+        for i, seconds in enumerate(np.diff([0.0, *cuts, duration]))
+    ]
+    return [v for v in views if v[0]] or [([], duration)]
+
+
+def _over_views(results: Sequence[Found]) -> Found:
+    """The results of one check in every view of a clip, as one."""
+    events = [e for found, _ in results for e in found]
+    ran = [check for _, check in results if check.ran]
+    skipped = [check for _, check in results if not check.ran]
+    if not ran or not skipped:
+        return events, results[0][1]
+    note = f"Not checked in {len(skipped)} of {len(results)} views: {skipped[0].reason}"
+    return events, ran[0].model_copy(update={"reason": f"{ran[0].reason} {note}".strip()})
 
 
 def _no_helmet(ridden: Sequence[tuple[Rider, Track]]) -> Found:
@@ -337,7 +379,7 @@ def _stopped(
     if road is None:
         return [], Check(kind="stopped_vehicle", ran=False, reason=NEEDS_FIXED)
     if duration < t.stopped_seconds:
-        why = f"The clip is shorter than the {t.stopped_seconds:g} s a vehicle has to stand still."
+        why = f"The view lasts less than the {t.stopped_seconds:g} s a vehicle has to stand still."
         return [], Check(kind="stopped_vehicle", ran=False, reason=why)
     if not (road.vehicles >= ROAD_MIN_VEHICLES).any():
         return [], Check(kind="stopped_vehicle", ran=False, reason=NO_ROAD)
@@ -385,4 +427,4 @@ def _stopped(
                 f"{others} other vehicles drove through.",
             )
         )
-    return events, Check(kind="stopped_vehicle", ran=True)
+    return events, Check(kind="stopped_vehicle", ran=True, reason=NEVER_MOVES)

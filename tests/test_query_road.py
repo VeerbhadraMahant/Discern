@@ -153,6 +153,11 @@ def test_the_number_of_tracks_is_not_an_accepted_count_of_people() -> None:
         ("Is anything dangerous here?", []),
         ("How many cars are on the road?", None),
         ("How many people are there?", None),
+        ("How many people are on the road?", None),
+        ("Is there a crash barrier?", None),
+        ("How many safety cones are there?", None),
+        ("Was there a crash?", ["possible_collision"]),
+        ("Is this good for road safety?", []),
         ("What colour is the bus?", None),
     ],
 )

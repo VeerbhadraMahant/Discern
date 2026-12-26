@@ -105,6 +105,11 @@ def test_verify_catches_a_wrong_count() -> None:
     assert verify("There are three cars.", COUNT_FACTS, TOLERANCE)
 
 
+@pytest.mark.parametrize("text", ["No cars were seen.", "There aren't any cars."])
+def test_verify_catches_a_no_when_something_was_counted(text: str) -> None:
+    assert verify(text, COUNT_FACTS, TOLERANCE) == ["it says no, but the facts count 2"]
+
+
 def test_verify_catches_a_wrong_timestamp() -> None:
     problems = verify("Track 1 is seen until 9.9s.", COUNT_FACTS, TOLERANCE)
     assert problems == ["time 9.9s is not in the facts"]

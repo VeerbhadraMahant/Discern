@@ -5,6 +5,10 @@ import { formatBytes, formatTime } from "../lib/format";
 
 type Limits = InfoResponse["limits"];
 
+/** The types the analyser takes (serve/session.py). */
+const VIDEO = /\.(mp4|mov|webm)$/i;
+const IMAGE = /\.(jpe?g|png|webp)$/i;
+
 /** Length of a local video, or null when this browser cannot read it: the server then decides. */
 function readDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
@@ -25,9 +29,8 @@ function readDuration(file: File): Promise<number | null> {
 
 /** What is wrong with a file and what to do about it, before anything is uploaded. */
 export async function checkFile(file: File, limits: Limits | null, duration = readDuration): Promise<string | null> {
-  const isImage = file.type.startsWith("image/");
-  const isVideo = file.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|avi)$/i.test(file.name);
-  if (!isImage && !isVideo) return `${file.name} is not a video or a picture. Choose an MP4, MOV, WebM, JPEG or PNG file.`;
+  const isVideo = VIDEO.test(file.name);
+  if (!isVideo && !IMAGE.test(file.name)) return `${file.name} cannot be read here. Choose an MP4, MOV, WebM, JPEG, PNG or WebP file.`;
   if (file.size === 0) return `${file.name} is empty. Choose another file.`;
   if (!limits) return null;
   if (file.size > limits.max_upload_mb * 1024 * 1024) {
@@ -75,7 +78,7 @@ export function DropZone({ limits, onFile }: { limits: Limits | null; onFile: (f
         <input
           id={id}
           type="file"
-          accept="video/*,image/*"
+          accept=".mp4,.mov,.webm,.jpg,.jpeg,.png,.webp"
           className="sr-only"
           aria-describedby={`${id}-help`}
           aria-invalid={error !== null}

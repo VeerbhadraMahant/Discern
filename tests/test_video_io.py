@@ -75,7 +75,7 @@ def test_validate_rejects_long_videos(clip: Path) -> None:
     settings = settings_for()
     validate(probe(clip), settings.profile)
     short = settings.profile.model_copy(update={"max_video_seconds": 3})
-    with pytest.raises(VideoError, match="allows at most 3s"):
+    with pytest.raises(VideoError, match="at most 3 s are allowed"):
         validate(probe(clip), short)
 
 

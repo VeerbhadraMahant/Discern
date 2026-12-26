@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from PIL import Image as PILImage
 
+import discern.serve.engine as engine_module
 import discern.serve.gpu as gpu_module
 from discern.config.settings import Settings, load_settings
 from discern.models.fakes import FakeDetector, FakeRestorer, FakeVLM
@@ -29,7 +30,7 @@ from discern.serve.session import SessionStore, UploadRejected
 from discern.video.render import plays_in_browser
 from discern.video.types import VideoError
 from discern.vision.boxes import Box
-from tests.synth_video import ColourEmbedder, settings_for, write_clip
+from tests.synth_video import ColourEmbedder, find_box, settings_for, write_clip
 from tests.test_road_analyse import SIZE, BareHeads, RoadDetector, scene
 from tests.test_video_pipeline import profile_json
 
@@ -368,7 +369,39 @@ def test_a_crash_the_vision_model_saw_is_flagged_with_the_whole_frame(
     event = next(e for e in session.report.events if e.kind == "possible_collision")
     assert (event.certainty, event.track_ids) == ("review", [])
     assert event.t_peak == pytest.approx(1.6, abs=0.05)
-    assert session.thumbs[event.id].shape[:2] == (SIZE[1], SIZE[0])
+    shown = session.thumbs[event.id]
+    assert shown.shape[:2] == (SIZE[1], SIZE[0])
+    motorcycle = find_box(shown, 0)
+    assert motorcycle is not None and motorcycle.x1 == pytest.approx(20 + 5 * 16, abs=4)  # 1.6 s
+
+
+def test_a_failure_after_the_analysis_does_not_cost_the_analysis_again(
+    tmp_path: Path, clip: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vlm = SceneVLM([profile_json("normal")])  # no reply for a second analysis
+    engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0))
+    sid = engine.register_upload(clip).id
+
+    def broken(path: Path) -> bool:
+        raise VideoError("no copy")
+
+    with monkeypatch.context() as patched, pytest.raises(VideoError):
+        patched.setattr(engine_module, "plays_in_browser", broken)
+        engine.analyse(sid)
+    assert engine.session(sid).report is None
+    assert engine.analyse(sid).report is not None
+
+
+def test_a_session_does_not_expire_during_its_own_analysis(tmp_path: Path, clip: Path) -> None:
+    clock = Clock()
+    settings = settings_for(sample_fps=10.0)
+    engine = make_engine(tmp_path, SceneVLM([profile_json("normal")]), settings, clock)
+
+    def slow(fraction: float, message: str) -> None:
+        clock.now += settings.thresholds.serve.ttl_seconds / 2
+        assert engine.cleanup() == []
+
+    assert engine.analyse(engine.register_upload(clip).id, slow).report is not None
 
 
 def test_a_missing_helmet_weight_skips_only_that_check(tmp_path: Path, clip: Path) -> None:
@@ -458,6 +491,20 @@ def test_anything_else_is_searched_for_with_ids_that_do_not_clash(
     assert answer.result.tracks[0].id not in {t.id for t in report.tracks}
     # searched at question_fps (2), not at the 10 frames per second of the analysis
     assert len(answer.result.tracks[0].frames) <= 7
+
+
+def test_nothing_is_reported_absent_when_no_search_model_loads(tmp_path: Path, clip: Path) -> None:
+    engine, sid = ready(tmp_path, clip, '{"query_type": "count", "targets": ["traffic cone"]}')
+    working = engine.manager._loader
+
+    def loader(entry: RegistryEntry) -> object:
+        if entry.role.startswith("detector_"):
+            raise MemoryError(entry.name)
+        return working(entry)
+
+    engine.manager._loader = loader
+    with pytest.raises(EngineError, match="nothing was searched"):
+        engine.ask(sid, "How many traffic cones are there?")
 
 
 def test_the_road_detector_takes_no_part_in_open_questions(

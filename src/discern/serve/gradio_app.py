@@ -11,7 +11,10 @@ Gradio root the client connects to; ZeroGPU quota is the calling visitor's when 
 their HF token.
 """
 
+import logging
 import os
+import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -21,6 +24,8 @@ from discern.serve.api import DiscernApi, summary_markdown
 from discern.serve.engine import Engine, build_engine
 from discern.serve.gpu import on_space
 from discern.serve.session import ALLOWED_EXTENSIONS
+
+logger = logging.getLogger(__name__)
 
 ANY_ORIGIN_ENV_VAR = "DISCERN_ALLOW_ANY_ORIGIN"
 SITE_ENV_VAR = "DISCERN_SITE_URL"  # the React frontend, when it is deployed
@@ -76,7 +81,6 @@ def build_app(engine: Engine) -> gr.Blocks:
         gr.Markdown(engine.notes_markdown())
         analyse.click(on_analyse, upload, [session, status, summary], api_visibility="private")
         question.submit(on_ask, [session, question], answer, api_visibility="private")
-        gr.Timer(serve.cleanup_interval_seconds).tick(engine.cleanup, api_visibility="private")
         _register_api(api)
     return demo
 
@@ -112,9 +116,20 @@ def _whoami(profile: gr.OAuthProfile | None) -> str:
     return f"Signed in as {profile.username}."
 
 
+def _sweep(engine: Engine) -> None:
+    """Delete expired sessions for as long as the app runs, whether or not anyone has it open."""
+    while True:
+        time.sleep(engine.settings.thresholds.serve.cleanup_interval_seconds)
+        try:
+            engine.cleanup()
+        except Exception:
+            logger.exception("deleting expired sessions failed; trying again at the next interval")
+
+
 def main() -> None:
     """Launch the app for the profile named by DISCERN_PROFILE (default local_lite)."""
     engine = build_engine()
+    threading.Thread(target=_sweep, args=(engine,), daemon=True).start()
     if on_space():
         engine.warm_up()
     build_app(engine).queue().launch(**launch_kwargs(engine))

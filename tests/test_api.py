@@ -217,7 +217,7 @@ def test_a_clip_over_the_length_limit_is_refused(tmp_path: Path, clip: Path) -> 
     settings = SETTINGS.model_copy(update={"profile": profile})
     api = DiscernApi(make_engine(tmp_path, FakeVLM([]), settings=settings))
     last = list(api.analyse(api.upload(str(clip))["session_id"]))[-1]
-    assert "at most 1s" in assert_failure(last, tmp_path)
+    assert "at most 1 s" in assert_failure(last, tmp_path)
 
 
 # ---- sessions and errors ----------------------------------------------------------------------

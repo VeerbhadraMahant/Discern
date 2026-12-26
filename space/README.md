@@ -14,8 +14,9 @@ pinned: false
 
 Discern looks through road video and points at the moments worth a look: possible collisions, near
 misses, riders without helmets, overloaded two-wheelers, people on the road, wrong-way driving and
-stopped vehicles. Every flag comes with a time, the road users involved and the measurement behind
-it, and you can ask questions about the clip. A photo works too, for the checks that need no motion.
+stopped vehicles. Every flag comes with a time and what it rests on: the road users and a
+measurement, or a note that only the vision model saw it. You can ask questions about the clip. A photo
+works too, for the checks that need no motion.
 
 A check that could not run on a clip is listed with the reason, so silence is never mistaken for
 "nothing happened". Fog, rain, darkness and noise are cleaned first when that helps detection.

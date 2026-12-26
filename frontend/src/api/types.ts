@@ -96,7 +96,7 @@ export interface Report {
   width: number;
   height: number;
   analysed_fps: number;
-  camera: { kind: "fixed" | "moving"; median_shift: number };
+  camera: { kind: "fixed" | "moving" | "unknown"; median_shift: number };
   counts: Partial<Record<RoadClass, number>>;
   checks: Check[];
   events: SafetyEvent[];

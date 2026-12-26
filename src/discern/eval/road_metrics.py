@@ -118,8 +118,8 @@ def event_scores(pairs: Pairs, kinds: Collection[str]) -> dict[str, float | None
     """Precision, recall and false alarms, with `kinds` treated as one kind.
 
     Several flags on one labelled moment are all correct, and one flag is enough to find it.
-    A flag that only matches an arguable label is left out, and so is an unmatched flag of a kind
-    that the clip is not completely labelled for.
+    A flag that only matches an arguable label is left out. Precision looks only at kinds the clip
+    is completely labelled for: elsewhere a wrong flag cannot be told from an unlabelled moment.
     """
     labelled = found = right = wrong = false_alarms = 0
     quiet_seconds = 0.0
@@ -129,7 +129,9 @@ def event_scores(pairs: Pairs, kinds: Collection[str]) -> dict[str, float | None
         events = [e for e in report.events if e.kind in kinds]
         labelled += len(clear)
         found += sum(any(_matches(c, e) for e in events) for c in clear)
-        right += sum(any(_matches(c, e) for c in clear) for e in events)
+        right += sum(
+            e.kind in label.complete_kinds and any(_matches(c, e) for c in clear) for e in events
+        )
         unmatched = [
             e
             for e in events

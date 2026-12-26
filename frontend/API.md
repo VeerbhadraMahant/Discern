@@ -27,7 +27,7 @@ Report = {
   media_url, poster_url,                    // media_url always plays in a browser (H.264, VP9 or a JPEG)
   duration, fps, width, height,             // boxes below use this width and height
   analysed_fps,
-  camera: { kind: "fixed"|"moving", median_shift: number },
+  camera: { kind: "fixed"|"moving"|"unknown", median_shift: number },
   counts: { [RoadClass]: number },          // only classes that were seen; riders are not "person"
   checks: [{ kind: EventKind, ran: boolean, reason: string }],   // always all seven, in this order
   events: [{ id, kind: EventKind, certainty: "likely"|"review", t_start, t_end, t_peak,

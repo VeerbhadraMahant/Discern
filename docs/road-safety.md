@@ -32,7 +32,7 @@ signal and the stop line), number plates, faces, live streams.
 clip -> decode at sample_fps (10) -> shots -> cleaning plan per shot (SAIR)
      -> crash question on every two seconds (VLM)        road/crash.py
      -> per frame: road-user detector (YOLO26m)          road/detect.py
-     -> camera motion per frame, fixed or moving         road/motion.py
+     -> camera motion: fixed, moving or unknown          road/motion.py
      -> tracks (ByteTrack) + short-gap re-identification video/tracks.py
      -> auto-rickshaw relabel by crop embedding          road/detect.py
      -> riders: people on two-wheelers, helmets          road/riders.py
@@ -49,7 +49,7 @@ clip -> decode at sample_fps (10) -> shots -> cleaning plan per shot (SAIR)
 | `road/crash.py` | `watch_for_crashes(ingest, vlm, trace, progress) -> CrashWatch`, `with_crashes(events, checks, watch) -> tuple[list[SafetyEvent], list[Check]]` |
 | `road/motion.py` | `CameraMotionEstimator(thresholds)` with `.update(frame, boxes)`, `.new_shot()` and `.result() -> CameraMotion`; `to_reference(motion, frame_index, point)` |
 | `road/riders.py` | `find_riders(tracks) -> list[Rider]` (association and counting, pure code) and `judge_helmets(riders, tracks, crops, classifier, thresholds) -> list[Rider]` |
-| `road/events.py` | `run_checks(tracks, riders, camera, frame_size, duration, thresholds) -> tuple[list[SafetyEvent], list[Check]]` |
+| `road/events.py` | `run_checks(tracks, riders, camera, frame_size, duration, thresholds, cuts) -> tuple[list[SafetyEvent], list[Check]]` |
 | `road/analyse.py` | `analyse(ingest, detector, helmet_classifier, embedder, trace, progress, crashes) -> SafetyReport` |
 
 ## 4. Checks
@@ -65,16 +65,24 @@ the bottom quarter of a box, which approximates where the road user touches the 
 | Overloaded two-wheeler | both | more than `max_riders` people on one two-wheeler in most clear views |
 | Person on the road | both | a pedestrian (not a rider) stays on the carriageway for `person_on_road_seconds`. Discern cannot tell whether crossing there is allowed |
 | Wrong way | fixed only | a vehicle moves against the established flow of that stretch of road |
-| Stopped vehicle | fixed only | a vehicle stands still for `stopped_seconds` where traffic normally moves, and is not part of a queue |
+| Stopped vehicle | fixed only | a vehicle stands still for `stopped_seconds` where traffic normally moves, and is not part of a queue. One that never moves during the shot counts as parked |
 
 **The crash question.** The measured rule needs both road users tracked up to the moment they touch, and
 a crash is where tracking fails: people fall, cars spin, the view shakes. On the first real run it found
 none of five labelled collisions. So the vision model is also shown every two seconds of a clip as six
-numbered frames, a new window every 0.8 s, and asked whether something is hit and in which frame. Code
-turns the frame into a time, ignores contact already there in frame 1 (an earlier window saw it, or it is
+numbered frames, a new window every 0.8 s, and asked whether something is hit and in which frame. A hit
+is asked about once more, with the hit in the middle of the frames and its own description as a claim to
+doubt; both answers must say yes. Code turns the frame into a time, ignores contact already there in frame 1 (an earlier window saw it, or it is
 an old wreck), and joins neighbouring windows into one event. Such an event has no `track_ids` and no
 measurements, is always `review`, and says so. A moment the model could not judge is reported in the
 check's reason.
+
+**Unknown camera.** At night or in dense fog there may be too little background to follow. If most steps
+could not be measured and no movement was seen, the camera is `unknown`: the two fixed-camera checks do
+not run, the dashcam rule is skipped, and the reasons say why.
+
+**Cuts.** After a cut the camera may show another place. Tracks are never joined across a cut, and the
+road and its traffic are learned anew in every shot.
 
 A bonnet or dashboard is not a road user: on video, a vehicle box that reaches the bottom edge and spans
 half the frame is dropped.
@@ -96,5 +104,5 @@ and annotated video.
 ## 7. Measured results
 
 Filled from `scripts/eval_road.py`. Ground truth for the real clips was labelled by an AI agent reading
-frames, not by a person, and is stored in `data/road/labels`. BDD100K and helmet labels are the datasets'
+frames, not by a person, and is stored in `tests/fixtures/road_labels`. BDD100K and helmet labels are the datasets'
 own.

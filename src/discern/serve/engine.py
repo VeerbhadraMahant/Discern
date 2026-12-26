@@ -35,7 +35,7 @@ from discern.query.executors import Services
 from discern.query.schemas import ConversationState, ResultSet
 from discern.query.session import answer_question
 from discern.road.analyse import analyse
-from discern.road.crash import watch_for_crashes
+from discern.road.crash import PER_SECOND, watch_for_crashes
 from discern.road.schemas import SafetyReport
 from discern.serve.gpu import Done, gpu, gpu_available, streamed
 from discern.serve.session import SessionStore, validate_upload
@@ -62,6 +62,7 @@ THUMB_MARGIN = 0.5  # context kept around the road users of an event
 PLAN_SHARE = 0.1  # of the analysis progress: looking at the scene
 CRASH_SHARE = 0.5  # and then for crashes, before detection starts
 GPU_SHARE = 0.9  # of the whole progress: the rest prepares pictures and playback
+NO_DETECTOR = "the search models could not be loaded, so nothing was searched; try again later"
 EXPIRED = "this session is unknown or has expired; please upload again"
 _NON_COMMERCIAL_MARKERS = ("nc", "non-commercial", "academic")
 _SECONDS_PER_MINUTE = 60.0
@@ -85,6 +86,8 @@ class Session:
     media: Path  # the stored upload
     playable: Path | None = None  # the upload or a copy of it that a browser can show
     ingest: VideoIngest | None = None
+    # what the models found; kept so that a failure in the steps after it costs no GPU time again
+    analysed: tuple[SafetyReport, list[TraceEvent]] | None = None
     thumbs: dict[int, Image] = field(default_factory=dict)  # event id -> the moment it points at
     trace: list[TraceEvent] = field(default_factory=list)  # of the analysis
     seconds: float = 0.0  # wall time of the analysis
@@ -170,22 +173,25 @@ def _event_thumbs(ingest: VideoIngest, report: SafetyReport) -> dict[int, Image]
     """Event id -> the road users involved, at the sampled frame nearest to the event's peak. The
     whole frame for a crash only the vision model saw: it names no road user."""
     by_id = {t.id: t for t in report.tracks}
-    clock = {i: t for track in report.tracks for i, t in track.timestamps.items()}
+    profile = ingest.settings.profile
+    size = profile.max_long_side_px
+    seen = {e.t_peak: e.id for e in report.events if not e.track_ids}
+    thumbs = {
+        seen[frame.time]: frame.image  # the same frames as the crash question, so times are equal
+        for frame in (iter_sampled_frames(ingest.path, PER_SECOND, size) if seen else ())
+        if frame.time in seen
+    }
     wanted: dict[int, list[tuple[int, Box]]] = {}  # frame index -> (event id, box)
     for event in report.events:
         involved = [by_id[i] for i in event.track_ids if i in by_id]
-        times = {i: t for track in involved for i, t in track.timestamps.items()} or clock
+        times = {i: t for track in involved for i, t in track.timestamps.items()}
         if times:
             index = min(times, key=lambda i: abs(times[i] - event.t_peak))
-            boxes = [t.frames[index] for t in involved if index in t.frames]
-            box = union_box(boxes) if boxes else Box(0, 0, report.width, report.height)
+            box = union_box([t.frames[index] for t in involved if index in t.frames])
             wanted.setdefault(index, []).append((event.id, box))
-    profile = ingest.settings.profile
-    return {
+    return thumbs | {
         event_id: crop_box(frame.image, scale(box, frame.scale_factor), THUMB_MARGIN).copy()
-        for frame in iter_sampled_frames(
-            ingest.path, profile.sample_fps, profile.max_long_side_px, only=wanted
-        )
+        for frame in iter_sampled_frames(ingest.path, profile.sample_fps, size, only=wanted)
         for event_id, box in wanted[frame.index]
     }
 
@@ -428,22 +434,25 @@ class Engine:
                 f"this image is {info.width}x{info.height}; at most {max_pixels} pixels are allowed"
             )
         validate(info, self.settings.profile)
-        for item in self._analyse_gpu(session.media, info.duration):
-            if isinstance(item, VideoError):
-                raise item
-            if isinstance(item, Done):
-                session.ingest, result, events = item.value
-            else:
-                report(GPU_SHARE * item[0], item[1])
+        if session.analysed is None:
+            for item in self._analyse_gpu(session.media, info.duration):
+                self.session(session_id)  # a long analysis must not outlive its own session
+                if isinstance(item, VideoError):
+                    raise item
+                if isinstance(item, Done):
+                    session.ingest, *found = item.value
+                    session.analysed = tuple(found)
+                else:
+                    report(GPU_SHARE * item[0], item[1])
         report(GPU_SHARE, "preparing the report")
-        assert session.ingest is not None
+        assert session.ingest is not None and session.analysed is not None
+        result, events = session.analysed
         session.thumbs = _event_thumbs(session.ingest, result)
         session.playable = self._playable(session)
         session.trace = events + self._gpu_event("analyse", before)
         session.seconds = time.perf_counter() - started
         session.report = result
-        self.store.touch(session_id)
-        return session
+        return self.session(session_id)
 
     def _playable(self, session: Session) -> Path:
         media = session.media
@@ -470,12 +479,16 @@ class Engine:
 
         def detect(shot: Shot, image: Image) -> list[Detection]:
             pooled: list[Detection] = []
+            usable = 0
             for name in fast:
                 try:
                     detector = self.detectors[name]
                 except KeyError:
                     continue
+                usable += 1
                 pooled += [d for d in detector.detect(image, targets) if d.score >= floor]
+            if not usable:  # an empty result would be read as "there are none"
+                raise EngineError(NO_DETECTOR)
             groups = group_detections(image, pooled, self.settings.thresholds.grouping)
             return [g.anchor for g in groups]
 

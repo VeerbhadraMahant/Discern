@@ -16,7 +16,8 @@ RoadClass = Literal[
 ]
 MOTOR_VEHICLES: frozenset[str] = frozenset({"motorcycle", "car", "auto_rickshaw", "bus", "truck"})
 
-CameraKind = Literal["fixed", "moving"]
+# "unknown": too little background to follow, for example at night or in dense fog
+CameraKind = Literal["fixed", "moving", "unknown"]
 EventKind = Literal[
     "possible_collision",
     "near_miss",

@@ -8,7 +8,7 @@ import numpy as np
 import numpy.typing as npt
 
 from discern.config.settings import RoadThresholds
-from discern.road.schemas import IDENTITY, Affine, CameraMotion
+from discern.road.schemas import IDENTITY, Affine, CameraKind, CameraMotion
 from discern.video.types import SampledFrame
 from discern.vision.boxes import Box
 
@@ -86,6 +86,7 @@ class CameraMotionEstimator:
         self._moving_shift = thresholds.moving_camera_shift
         self._times: list[float] = []
         self._shifts: list[float] = []  # per step: background shift per second, in frame widths
+        self._unmeasured = 0  # steps with too little background to follow
         self._maps: dict[int, Affine] = {}
         self.new_shot()
 
@@ -104,12 +105,13 @@ class CameraMotionEstimator:
         if self._previous is not None and self._anchor is not None:
             to_original = frame.original_size[0] / size[0]
             old, new = _follow(self._previous, grey)
-            shift = 0.0
             if len(old) >= MIN_POINTS:
                 moved = np.linalg.norm(new - old, axis=1)
                 shift = float(np.quantile(moved, SHIFT_QUANTILE)) / size[0]
-            self._times.append(frame.time)
-            self._shifts.append(shift / (frame.time - self._previous.time))
+                self._times.append(frame.time)
+                self._shifts.append(shift / (frame.time - self._previous.time))
+            else:
+                self._unmeasured += 1
             # Matching an older anchor frame keeps errors from adding up step by step.
             step = _fit(
                 *_follow(self._anchor, grey), to_original,
@@ -127,8 +129,11 @@ class CameraMotionEstimator:
 
     def result(self) -> CameraMotion:
         shift = _busiest_window(self._times, self._shifts)
+        kind: CameraKind = "moving" if shift > self._moving_shift else "fixed"
+        if kind == "fixed" and self._unmeasured > len(self._times):  # it may have moved unseen
+            kind = "unknown"
         return CameraMotion(
-            kind="moving" if shift > self._moving_shift else "fixed",
+            kind=kind,
             to_reference=self._maps,
             median_shift=shift,
         )

@@ -9,7 +9,7 @@ from PIL import Image as PILImage
 
 from discern.models.fakes import FakeVLM
 from discern.models.roles import Detection, Image
-from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, analyse
+from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, TOO_SHORT, analyse
 from discern.road.events import NO_RIDER_MATCHED
 from discern.road.schemas import SafetyReport
 from discern.trace import TraceCollector
@@ -139,6 +139,12 @@ def test_an_image_is_counted_and_checked_for_helmets_but_not_for_motion(tmp_path
     (event,) = report.events
     assert (event.kind, event.certainty, event.t_peak) == ("no_helmet", "review", 0.0)
     assert (report.riders[0].bare_heads, report.riders[0].frames_seen) == (1, 1)
+
+
+def test_a_clip_too_short_to_follow_anyone_is_not_reported_as_checked(tmp_path: Path) -> None:
+    path = write_clip(tmp_path / "blink.mp4", [scene(20 + 5 * i) for i in range(3)], fps=10)
+    report = run(ingest(path), BareHeads())
+    assert {(c.ran, c.reason) for c in report.checks} == {(False, TOO_SHORT)}
 
 
 def test_an_empty_scene_is_a_report_with_no_events(tmp_path: Path) -> None:

@@ -52,8 +52,9 @@ WORDS: dict[str, set[str]] = {
 # What a question may call each check. Any of these makes it a question about the report's events,
 # whatever the parser made of it: searching the picture for a "near miss" would find nothing and
 # answer "no" to something that may never have been checked.
+_THING = r"(?! (barrier|bollard|cone|cushion|fence|guard|jacket|net|rail|sign|vest)s?\b)"
 CHECK_WORDS: dict[EventKind, str] = {
-    "possible_collision": r"collisions?|collid\w+|crash\w*|accidents?|hits?",
+    "possible_collision": rf"collisions?|collid\w+|crash\w*{_THING}|accidents?|hits?",
     "near_miss": r"near[- ]?miss(es)?|close calls?|nearly (hit|collided|crashed)",
     "no_helmet": r"helmets?|helmetless|bare[- ]?head\w*",
     "overloaded_two_wheeler": r"overload\w*|tripl\w+|too many (people|riders|persons)",
@@ -62,10 +63,11 @@ CHECK_WORDS: dict[EventKind, str] = {
     "stopped_vehicle": r"stopped|stalled|broken[- ]?down|stationary",
 }
 SAFETY_WORDS = (
-    r"danger\w*|unsafe|safe|safety|safely|risk\w*|hazard\w*|violations?|incidents?|"
+    rf"danger\w*|unsafe|safe|safety{_THING}|safely|risk\w*|hazard\w*|violations?|incidents?|"
     r"look at first|worth (a look|looking|checking)|flagged"
 )
-# "on the road" alone only says where things are ("how many cars are on the road?")
+# "on the road" alone only says where things are ("how many cars are on the road?"), and "how many
+# people are on the road?" asks for a count
 _ON_ROAD_NEEDS = r"person|people|pedestrians?|any(one|body)|some(one|body)|who|walk\w*|jaywalk\w*"
 
 
@@ -90,7 +92,9 @@ def asked_checks(question: str) -> list[EventKind] | None:
     """The checks a question names, all of them for a general safety question (an empty list), or
     None when it is about something else."""
     named = [k for k, words in CHECK_WORDS.items() if _named(words, question)]
-    if "person_on_road" in named and not _named(_ON_ROAD_NEEDS, question):
+    if "person_on_road" in named and (
+        not _named(_ON_ROAD_NEEDS, question) or _named("how many|number of|count", question)
+    ):
         named.remove("person_on_road")
     if named:
         return named

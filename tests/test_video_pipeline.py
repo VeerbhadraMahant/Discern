@@ -132,7 +132,7 @@ def test_ingest_rejects_videos_over_the_profile_limit(clip: Path) -> None:
     short = settings.model_copy(
         update={"profile": settings.profile.model_copy(update={"max_video_seconds": 2})}
     )
-    with pytest.raises(VideoError, match="allows at most"):
+    with pytest.raises(VideoError, match="are allowed"):
         ingest_video(clip, FakeVLM([]), TraceCollector(), {}, settings=short)
 
 

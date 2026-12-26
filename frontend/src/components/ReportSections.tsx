@@ -71,7 +71,7 @@ export function Counts({ report, active, onSelect }: { report: Report; active: s
 
 const words = (s: string) => s.replaceAll("_", " ");
 
-const SCENES: Record<string, string> = { normal: "Clear conditions", fog: "Fog or haze", rain: "Rain", underwater: "Underwater", low_light: "Low light", noise: "A noisy picture" };
+const SCENES: Record<string, string> = { normal: "Clear conditions", fog: "Fog or haze", rain: "Rain", low_light: "Low light", noise: "A noisy picture" };
 const CLEANERS: Record<string, string> = { dehaze: "haze removal", derain: "rain removal", denoise: "noise removal", lowlight: "low-light correction" };
 const cleaner = (name: string) => CLEANERS[name.replace("restorer_", "")] ?? words(name);
 

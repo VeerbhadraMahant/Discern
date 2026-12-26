@@ -44,6 +44,7 @@ _WORDS |= {w: 10 * i for i, w in enumerate(_TENS, start=3)}
 _WORDS |= {"hundred": 100, "none": 0, "both": 2, "couple": 2, "dozen": 12}
 _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
 _NO_ONE = re.compile(r"\bno[ -]one\b", re.IGNORECASE)  # a person, not the number 1
+_DENIAL = re.compile(r"\b(?:no|not|none|never)\b|n't\b", re.IGNORECASE)
 # a track reference ("track 3", "tracks 1, 2 and 3", "#3") names an id, not a quantity
 _TRACK_REF = re.compile(
     r"(?:\btracks?\s*#?|#)\d+(?:\s*(?:,|and|&)\s*(?:and\s*)?#?\d+(?!\d|\.\d))*", re.IGNORECASE
@@ -245,6 +246,10 @@ def verify(text: str, facts: Facts, tolerance: float) -> list[str]:
         for n in numbers
         if not any(abs(n - a) < 1e-9 for a in allowed_numbers)
     ]
+    # "No motorcycles were seen" holds no number to compare
+    counted = facts.query_type in ("count", "locate") and facts.count
+    if counted and _DENIAL.search(text):
+        problems.append(f"it says no, but the facts count {facts.count}")
     return problems
 
 

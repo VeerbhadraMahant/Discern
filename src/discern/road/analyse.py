@@ -28,7 +28,8 @@ CLEAR_POOL = 3 * VIEWS_PER_RIDER  # they are spread over this many of the larges
 STILL_SECONDS = (0.0, 0.25, 0.5, 0.75, 1.0)  # see `_held`
 RIDER_CHECKS = frozenset({"no_helmet", "overloaded_two_wheeler"})  # they need no motion
 NEEDS_VIDEO = "This check needs a video: one image shows no movement."
-NO_HELMET_MODEL = "The helmet model is not installed, so helmets could not be checked."
+NO_HELMET_MODEL = "The helmet model could not be loaded, so helmets were not checked."
+TOO_SHORT = "The clip is too short to follow anyone in it."
 
 
 def _held(track: Track) -> Track:
@@ -154,9 +155,11 @@ def analyse(
     report = progress or (lambda fraction, message: None)
     info, thresholds = ingest.info, ingest.settings.thresholds
     road, image = thresholds.road, is_image(ingest.path)
+    cuts = [s.t_start for s in ingest.shots[1:]]
     raw, camera = _track(ingest, detector, trace, report)
     with trace.span("road.confirm") as span:
-        merged = relabel_auto_rickshaws(merge_tracks(raw, embedder, thresholds.video), embedder)
+        joined = merge_tracks(raw, embedder, thresholds.video, cuts)
+        merged = relabel_auto_rickshaws(joined, embedder)
         tracks = [t for t in merged if image or t.t_end - t.t_start >= road.min_track_seconds]
         span.decision = f"{len(raw)} tracks, {len(tracks)} kept"
         span.rationale = f"tracks under {road.min_track_seconds:g} s are treated as flicker"
@@ -171,12 +174,14 @@ def analyse(
     report(0.95, "running the safety checks")
     with trace.span("road.checks") as span:
         events, checks = run_checks(
-            seen, riders, camera, (info.width, info.height), info.duration, road
+            seen, riders, camera, (info.width, info.height), info.duration, road, cuts
         )
         if crashes is not None:
             events, checks = with_crashes(events, checks, crashes)
         if helmet_classifier is None and riders:
             checks = _not_run(checks, {"no_helmet"}, NO_HELMET_MODEL)
+        if not image and info.duration < road.min_track_seconds:
+            checks = _not_run(checks, {c.kind for c in checks}, TOO_SHORT)
         if image:
             events, checks = _still_results(events, checks)
             riders = [r.model_copy(update={"frames_seen": 1, "t_best": 0.0}) for r in riders]

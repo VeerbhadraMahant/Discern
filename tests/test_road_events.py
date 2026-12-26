@@ -63,10 +63,11 @@ def run(
     riders: list[Rider] | None = None,
     camera: CameraMotion = FIXED,
     duration: float | None = None,
+    cuts: tuple[float, ...] = (),
 ) -> tuple[list[SafetyEvent], dict[EventKind, Check]]:
     end = max((t.t_end for t in tracks), default=0.0)
     events, checks = run_checks(
-        tracks, riders or [], camera, (W, H), end if duration is None else duration, T
+        tracks, riders or [], camera, (W, H), end if duration is None else duration, T, cuts
     )
     assert [c.kind for c in checks] == KINDS
     assert [e.id for e in events] == list(range(1, len(events) + 1))
@@ -239,6 +240,15 @@ def test_vehicle_against_the_flow_is_flagged() -> None:
     assert checks["wrong_way"].ran
 
 
+def test_the_traffic_of_another_view_says_nothing_about_this_one() -> None:
+    other_view = track(1, "motorcycle", line(1200, 420, -150, t0=14), t0=14, t1=21)
+    before = [t for t in traffic(n=9) if t.t_end < 13]
+    assert wrong_way(run([*before, other_view])[0])  # one view: against the flow
+    events, checks = run([*before, other_view], cuts=(13.5,))
+    assert wrong_way(events) == []
+    assert checks["wrong_way"].ran and "1 of 2 views" in checks["wrong_way"].reason
+
+
 def test_opposite_lanes_are_not_wrong_way() -> None:
     assert wrong_way(run([*traffic(390), *traffic(450, vx=-300, first_id=40)])[0]) == []
 
@@ -267,6 +277,13 @@ def test_wrong_way_needs_enough_other_vehicles() -> None:
 def test_brief_move_against_the_flow_is_ignored() -> None:
     backing = track(1, "car", line(700, 420, -120, t0=14), t0=14, t1=14.7)
     assert wrong_way(run([*traffic(), backing])[0]) == []
+
+
+def test_a_camera_that_could_not_be_measured_skips_them_and_says_why() -> None:
+    _, checks = run(traffic(), camera=CameraMotion(kind="unknown"))
+    for kind in ("wrong_way", "stopped_vehicle"):
+        assert not checks[kind].ran and "too little to tell" in checks[kind].reason
+    assert checks["near_miss"].ran and "too little to tell" in checks["near_miss"].reason
 
 
 def test_moving_camera_skips_the_fixed_camera_checks() -> None:

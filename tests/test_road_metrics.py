@@ -104,6 +104,13 @@ def test_false_alarms_per_minute_uses_only_quiet_spans_and_complete_kinds() -> N
     assert helmet["precision"] is None and helmet["false_alarms_per_minute"] is None
 
 
+def test_precision_ignores_kinds_the_clip_is_not_completely_labelled_for() -> None:
+    label = _label(events=[_clear("no_helmet", 1, 2)])
+    report = _report(events=[_event("no_helmet", 1, 2), _event("no_helmet", 8, 9)])
+    scores = event_scores([(label, report)], {"no_helmet"})
+    assert (scores["recall"], scores["precision"]) == (1.0, None)
+
+
 def test_camera_accuracy() -> None:
     assert camera_accuracy([(_label(), _report()), (_label(camera="moving"), _report())]) == 0.5
     assert camera_accuracy([]) is None

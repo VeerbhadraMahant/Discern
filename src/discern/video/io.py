@@ -79,13 +79,16 @@ def probe(path: Path) -> VideoInfo:
     return VideoInfo(fps=fps, duration=duration, width=width, height=height, frame_count=frames)
 
 
+LENGTH_TOLERANCE = 0.5  # seconds: a clip trimmed to the limit often ends a few frames later
+
+
 def validate(info: VideoInfo, profile: Profile) -> None:
     """Reject videos longer than the profile allows. Resolution is not a limit: frames are
     downscaled to `max_long_side_px` at decode time instead."""
-    if info.duration > profile.max_video_seconds:
+    if info.duration > profile.max_video_seconds + LENGTH_TOLERANCE:
         raise VideoError(
-            f"video is {info.duration:.1f}s long; profile {profile.name!r} allows at most "
-            f"{profile.max_video_seconds}s"
+            f"this video is {info.duration:.1f} s long; at most {profile.max_video_seconds:g} s "
+            "are allowed"
         )
 
 
