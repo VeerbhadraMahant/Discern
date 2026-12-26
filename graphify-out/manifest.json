@@ -60,10 +60,10 @@
     "semantic_hash": "585df8b976f1463b5d02b5b47f543652"
   },
   "frontend/src/App.test.tsx": {
-    "mtime": 1798274183.495594,
-    "seen": 1798283515.2939763,
-    "ast_hash": "626cea4f14b56ec8b9509e78c32e6d47",
-    "semantic_hash": "626cea4f14b56ec8b9509e78c32e6d47"
+    "mtime": 1798284625.7948382,
+    "seen": 1798284753.5993574,
+    "ast_hash": "f403a281a716f92512a2ec84d93c6039",
+    "semantic_hash": ""
   },
   "frontend/src/App.tsx": {
     "mtime": 1798256125.5198765,
@@ -198,10 +198,10 @@
     "semantic_hash": "f570cac0417f294cde056bee01f70441"
   },
   "frontend/src/content/results.ts": {
-    "mtime": 1798275382.8299785,
-    "seen": 1798283515.2940357,
-    "ast_hash": "d8456a1dc13c66c4435da60036089dd7",
-    "semantic_hash": "d8456a1dc13c66c4435da60036089dd7"
+    "mtime": 1798284625.7948382,
+    "seen": 1798284753.5994482,
+    "ast_hash": "cf702acc877ba1c4956d2c3bbc87d9dc",
+    "semantic_hash": ""
   },
   "frontend/src/content/samples.ts": {
     "mtime": 1798256125.5291731,
@@ -1392,16 +1392,16 @@
     "semantic_hash": "b48b0a0ca20e07b2c0e977cd39de0e91"
   },
   "README.md": {
-    "mtime": 1798275382.8299785,
-    "seen": 1798283515.2944703,
-    "ast_hash": "1f4df33297cfdd1ded8f78d94e95ada0",
-    "semantic_hash": "1f4df33297cfdd1ded8f78d94e95ada0"
+    "mtime": 1798284625.7948382,
+    "seen": 1798284753.6002247,
+    "ast_hash": "791fe86ccf326353bae3621303171165",
+    "semantic_hash": ""
   },
   "docs/road-safety.md": {
-    "mtime": 1798275402.8319478,
-    "seen": 1798283515.2944715,
-    "ast_hash": "6be554bbf7de8d5658e7273dd97e0bd1",
-    "semantic_hash": "6be554bbf7de8d5658e7273dd97e0bd1"
+    "mtime": 1798284625.7948382,
+    "seen": 1798284753.600229,
+    "ast_hash": "86664af6615a70545e206bfc459a491a",
+    "semantic_hash": ""
   },
   "frontend/API.md": {
     "mtime": 1798272411.7816472,
@@ -1504,6 +1504,12 @@
     "seen": 1798283515.2944865,
     "ast_hash": "4329832b5691d2afce83a78646a70227",
     "semantic_hash": "4329832b5691d2afce83a78646a70227"
+  },
+  "AGENTS.md": {
+    "mtime": 1798283758.2130775,
+    "seen": 1798284753.6002192,
+    "ast_hash": "7c783a7567b4ed6e8baf7a6721fe02d7",
+    "semantic_hash": ""
   },
   "frontend/package-lock.json": {
     "mtime": 1791087477.2147205,

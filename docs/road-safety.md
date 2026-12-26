@@ -104,8 +104,8 @@ and annotated video.
 
 ## 7. Measured results
 
-The numbers are in README section 5, from `scripts/eval_road.py` and the scripts it names. Only the first
-version was scored on every clip; the crash question was scored on two whole clips and four windows, and the
-fixes after it on none, so a complete run is due before anyone relies on them. Ground truth for the real clips was labelled by an AI agent reading
+The numbers are in README section 5, from `scripts/eval_road.py` and the scripts it names. Every clip and window was
+last scored on 26 December 2026 (commit `c2181c6`). A change to detection, tracking, a check or the crash question
+makes a new complete run due before its numbers are published. Ground truth for the real clips was labelled by an AI agent reading
 frames, not by a person, and is stored in `tests/fixtures/road_labels`. BDD100K and helmet labels are the datasets'
 own.

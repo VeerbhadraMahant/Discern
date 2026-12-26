@@ -147,13 +147,12 @@ never judged.
 
 **Real clips.** Seven clips from Wikimedia Commons, 6.3 minutes in all: four from moving vehicles and three from
 fixed cameras. An AI agent labelled them by reading frames, not a person. The labels are in
-`tests/fixtures/road_labels/`.
-
-The first complete run, before the vision model looked for crashes:
+`tests/fixtures/road_labels/`. All seven, and the six windows cut from them, were run with the `local_lite` profile on
+26 December 2026 (commit `c2181c6`):
 
 | Check | Labelled moments found | Flags that were right |
 |-|-|-|
-| Possible collision | 0 of 5 | no flags |
+| Possible collision | 4 of 5 | 3 of 5, one of them for two crashes in a row |
 | Near miss | 0 of 1 | 0 of 4 |
 | No helmet | 1 of 4 bare-headed riders | 0 of 1 |
 | Person on the road | 2 of 7 | 13 of 13, 12 of them at one junction where people are on the road all the time |
@@ -162,15 +161,25 @@ The first complete run, before the vision model looked for crashes:
 "Flags that were right" counts only clips where every moment of that kind is labelled. That is why the helmet flag
 that found the labelled rider is not in it.
 
-That run found none of the collisions, which is why the vision model now looks too. With it, two of the whole clips
-and four 6-second windows were run again: it found 1 of the 2 labelled collisions, with no false collision flag.
-**The other clips have not been scored since, and neither have the fixes that came after.** The limits of the checks
-and the question put to the model were also set while looking at these same clips, so expect less on new footage.
+The vision model found every one of those collisions; the measurements alone found none, as in the first complete run.
+The other checks score as they did then. **The limits of the checks and the question put to the model were set while
+looking at these same clips, so expect less on new footage.**
 
-| Also measured in the first run | Result |
+What went wrong, from the frames and the recorded decisions:
+
+- *Both false collisions* show a wreck that was already there. The model described the crash that must have caused it.
+- *The missed collision* is a van rolling into a parked car, too slowly for the near-miss limits. The model described
+  a pedestrian in front instead.
+- *Three of the false near misses* are cars driving past behind standing cattle: from a low camera the rule takes them
+  to be at the same distance. *The fourth* is the camera car stopping behind a parked one, whose box first covered
+  only half of it, so that it seemed to rush closer.
+- *Of the five missed people on the road,* two were never followed. Three were, but not where the program knows that
+  there is road.
+
+| Also measured in that run | Result |
 |-|-|
 | Fixed or moving camera | right in all 7 clips and the 6 windows cut from them, the clips its limit was set on |
-| Counts in six 6 to 20 second windows, inside the labelled range | buses 6 of 6, auto-rickshaws 5, cars 4, people 4, motorcycles 4, trucks 3 |
+| Counts in six 6 to 20 second windows, inside the labelled range | buses 6 of 6, auto-rickshaws 5, cars 4, people 4, motorcycles 4, trucks 4 |
 | Cars, average difference from the label | 5, usually too many, because a car that is lost and found again counts twice |
 | Labelled two-wheeler riders that were matched to a vehicle | 5 of 22 |
 
@@ -186,7 +195,7 @@ and the question put to the model were also set while looking at these same clip
 
 - **It misses dangerous moments.** A clip without flags is not a safe clip. Two-second views can miss a light or
   distant collision.
-- **It flags harmless ones.** All four near misses in the first run were false. A zoom or a jump in the picture can
+- **It flags harmless ones.** All four near misses on the test clips were false. A zoom or a jump in the picture can
   look like something closing in, and the vision model can mistake a wiper or an old wreck for a crash.
 - **Overloading, wrong way and stopped vehicles have only been tested on made-up scenes.** No test clip shows one.
 - **People beside a dashcam's own path are often missed,** because no traffic shows that the road is there.
