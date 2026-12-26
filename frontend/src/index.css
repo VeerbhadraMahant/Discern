@@ -1,355 +1,217 @@
 @import "tailwindcss";
 
-/* Fonts are self-hosted (see public/fonts/LICENSES.md). The mono face is only fetched when literal machine output is on screen. */
+/* Self-hosted, see public/fonts/LICENSES.md. The condensed cut of the same file is the sign lettering. */
 @font-face {
   font-family: "IBM Plex Sans";
   src: url("/fonts/ibm-plex-sans-latin-wdth-normal.woff2") format("woff2");
   font-weight: 100 700;
   font-stretch: 75% 100%;
-  font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "IBM Plex Mono";
   src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
   font-weight: 400;
-  font-style: normal;
   font-display: swap;
-}
-@font-face {
-  font-family: "Montserrat";
-  src: url("/fonts/montserrat-latin-700-normal.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-/* Metric-matched fallback for the display face: Arial Bold scaled to Montserrat's measured widths and vertical metrics (ascent 968, descent 251 per 1000), so the hero does not shift when the font arrives. */
-@font-face {
-  font-family: "Montserrat Fallback";
-  src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Bold"), local("Liberation Sans Bold");
-  font-weight: 700;
-  size-adjust: 109.7%;
-  ascent-override: 88.2%;
-  descent-override: 22.9%;
-  line-gap-override: 0%;
 }
 
+/* See DESIGN.md. src/lib/tokens.test.ts reads these values and checks the pairs that carry text. */
 @theme {
-  --color-parchment: #e2dedb;
-  --color-bone: #cdc6be;
-  --color-ink: #1d1d1b;
-  --color-charcoal: #69645f;
-  --color-black: #000000;
-  --color-ember: #c03f13;
+  --color-*: initial;
+  --color-sheet: #ffffff;
+  --color-verge: #e9edee;
+  --color-ink: #1b2023;
+  --color-muted: #4a5459;
+  --color-line: #717c82;
+  --color-rule: #c8cfd2;
+  --color-road: #2a3034;
+  --color-paint: #f3f4ef;
+  --color-blue: #0a4a96;
+  --color-blue-dark: #07366f;
+  --color-blue-tint: #e3ecf8;
+  /* Only for the two certainties of an event, never for errors or decoration. */
+  --color-likely: #bf1120;
+  --color-review: #f4ab00;
 
-  /* docs/typography.md section 2: font tokens and fallback stacks */
-  --font-display: "Montserrat", "Montserrat Fallback", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  --radius-tag: 2.88px;
-  --radius-card: 11.52px;
-
-  --shadow-card: rgba(29, 29, 27, 0.2) -4px 4px 6px 0;
-
-  /* docs/typography.md section 3: type scale (rem; the two display roles are fluid from 375px to 1440px) */
-  --text-display-xl: clamp(2.25rem, 1.5rem + 3.6vw, 4.25rem);
-  --text-display-xl--line-height: 1.05;
-  --text-display-xl--letter-spacing: -0.02em;
-  --text-display-xl--font-weight: 700;
-  --text-display-l: clamp(2rem, 1.65rem + 1.5vw, 3rem);
-  --text-display-l--line-height: 1.1;
-  --text-display-l--letter-spacing: 0;
-  --text-display-l--font-weight: 700;
-  --text-wordmark: 1.5rem;
-  --text-wordmark--line-height: 1.1;
-  --text-wordmark--letter-spacing: 0;
-  --text-wordmark--font-weight: 700;
-  --text-h1: 1.5rem;
-  --text-h1--line-height: 1.25;
-  --text-h1--letter-spacing: 0;
-  --text-h1--font-weight: 600;
-  --text-h2: 1.3125rem;
-  --text-h2--line-height: 1.3;
-  --text-h2--letter-spacing: 0;
-  --text-h2--font-weight: 600;
-  --text-h3: 1.125rem;
-  --text-h3--line-height: 1.35;
-  --text-h3--letter-spacing: 0;
-  --text-h3--font-weight: 600;
-  --text-body-l: 1.125rem;
-  --text-body-l--line-height: 1.6;
-  --text-body-l--letter-spacing: 0;
-  --text-body-l--font-weight: 400;
-  --text-body: 1rem;
-  --text-body--line-height: 1.55;
-  --text-body--letter-spacing: 0;
-  --text-body--font-weight: 400;
-  --text-body-s: 0.875rem;
-  --text-body-s--line-height: 1.45;
-  --text-body-s--letter-spacing: 0;
-  --text-body-s--font-weight: 400;
-  --text-label: 0.875rem;
-  --text-label--line-height: 1.3;
-  --text-label--letter-spacing: 0;
-  --text-label--font-weight: 500;
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1.4;
-  --text-caption--letter-spacing: 0.01em;
-  --text-caption--font-weight: 400;
-  --text-data-narrow: 0.875rem;
-  --text-data-narrow--line-height: 1.3;
-  --text-data-narrow--letter-spacing: 0;
-  --text-data-narrow--font-weight: 400;
-  --text-code: 0.875rem;
-  --text-code--line-height: 1.5;
-  --text-code--letter-spacing: 0;
-  --text-code--font-weight: 400;
-}
-
-/* One utility per type token. Components use these and never raw font names or sizes. */
-@utility type-display-xl {
-  font-family: var(--font-display);
-  font-size: var(--text-display-xl);
-  line-height: var(--text-display-xl--line-height);
-  letter-spacing: var(--text-display-xl--letter-spacing);
-  font-weight: var(--text-display-xl--font-weight);
-}
-@utility type-display-l {
-  font-family: var(--font-display);
-  font-size: var(--text-display-l);
-  line-height: var(--text-display-l--line-height);
-  letter-spacing: var(--text-display-l--letter-spacing);
-  font-weight: var(--text-display-l--font-weight);
-}
-@utility type-wordmark {
-  font-family: var(--font-display);
-  font-size: var(--text-wordmark);
-  line-height: var(--text-wordmark--line-height);
-  letter-spacing: var(--text-wordmark--letter-spacing);
-  font-weight: var(--text-wordmark--font-weight);
-}
-@utility type-h1 {
-  font-family: var(--font-sans);
-  font-size: var(--text-h1);
-  line-height: var(--text-h1--line-height);
-  letter-spacing: var(--text-h1--letter-spacing);
-  font-weight: var(--text-h1--font-weight);
-}
-@utility type-h2 {
-  font-family: var(--font-sans);
-  font-size: var(--text-h2);
-  line-height: var(--text-h2--line-height);
-  letter-spacing: var(--text-h2--letter-spacing);
-  font-weight: var(--text-h2--font-weight);
-}
-@utility type-h3 {
-  font-family: var(--font-sans);
-  font-size: var(--text-h3);
-  line-height: var(--text-h3--line-height);
-  letter-spacing: var(--text-h3--letter-spacing);
-  font-weight: var(--text-h3--font-weight);
-}
-@utility type-body-l {
-  font-family: var(--font-sans);
-  font-size: var(--text-body-l);
-  line-height: var(--text-body-l--line-height);
-  letter-spacing: var(--text-body-l--letter-spacing);
-  font-weight: var(--text-body-l--font-weight);
-}
-@utility type-body {
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  line-height: var(--text-body--line-height);
-  letter-spacing: var(--text-body--letter-spacing);
-  font-weight: var(--text-body--font-weight);
-}
-@utility type-body-s {
-  font-family: var(--font-sans);
-  font-size: var(--text-body-s);
-  line-height: var(--text-body-s--line-height);
-  letter-spacing: var(--text-body-s--letter-spacing);
-  font-weight: var(--text-body-s--font-weight);
-}
-@utility type-label {
-  font-family: var(--font-sans);
-  font-size: var(--text-label);
-  line-height: var(--text-label--line-height);
-  letter-spacing: var(--text-label--letter-spacing);
-  font-weight: var(--text-label--font-weight);
-}
-@utility type-caption {
-  font-family: var(--font-sans);
-  font-size: var(--text-caption);
-  line-height: var(--text-caption--line-height);
-  letter-spacing: var(--text-caption--letter-spacing);
-  font-weight: var(--text-caption--font-weight);
-}
-@utility type-data-narrow {
-  font-family: var(--font-sans);
-  font-size: var(--text-data-narrow);
-  line-height: var(--text-data-narrow--line-height);
-  letter-spacing: var(--text-data-narrow--letter-spacing);
-  font-weight: var(--text-data-narrow--font-weight);
-  font-stretch: 85%;
-}
-@utility type-code {
-  font-family: var(--font-mono);
-  font-size: var(--text-code);
-  line-height: var(--text-code--line-height);
-  letter-spacing: var(--text-code--letter-spacing);
-  font-weight: var(--text-code--font-weight);
-}
-
-/* The ONE container: every band's inner content (header, nav, hero, sections, footer, app views) uses it, so left and right edges align at every width. */
-@utility page {
-  width: 100%;
-  max-width: 90rem;
-  margin-inline: auto;
-  padding-inline: 1rem;
-  @media (min-width: 48rem) {
-    padding-inline: 2rem;
-  }
+  --font-sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius-plate: 6px;
+  --radius-panel: 14px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
   html {
-    background: var(--color-parchment);
-    color: var(--color-ink);
-    font-family: var(--font-sans);
-    font-size: 100%;
+    scroll-padding-top: 1rem;
     -webkit-text-size-adjust: 100%;
   }
   body {
-    margin: 0;
+    background: var(--color-sheet);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    accent-color: var(--color-blue);
+    scrollbar-color: var(--color-line) transparent;
+    overflow-wrap: break-word;
+  }
+  #root {
+    display: flex;
     min-height: 100dvh;
-    background: var(--color-parchment);
-    font-family: var(--font-sans);
-    font-size: var(--text-body);
-    font-weight: 400;
-    line-height: var(--text-body--line-height);
-    overflow-x: hidden;
+    flex-direction: column;
   }
-  h1, h2, h3 {
-    font-family: var(--font-sans);
-    font-weight: 600;
+  main {
+    flex: 1 0 auto;
   }
-  button, input, textarea, select {
-    font: inherit;
-    letter-spacing: inherit;
+  ::selection {
+    background: var(--color-blue);
+    color: var(--color-sheet);
   }
-  button:not(:disabled), a, summary, label[for], [role="tab"] {
+  button:not(:disabled),
+  summary,
+  select {
     cursor: pointer;
   }
-  :where(a, button, input, textarea, select, summary, video, [tabindex]):focus-visible {
-    outline: 3px solid var(--color-ember);
+  /* Focused by script when a page opens, so it needs no ring. */
+  main:focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-blue));
     outline-offset: 2px;
   }
-  :target, main:focus {
-    outline: none;
+  h1,
+  h2,
+  h3 {
+    font-stretch: 75%;
+    font-weight: 700;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  a {
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
   }
 }
 
 @layer components {
-  .link {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: none;
-    border: 0;
-    padding: 0 4px;
-    color: inherit;
+  /* Condensed heavy sign lettering for labels that are not headings. */
+  .sign {
+    font-stretch: 75%;
+    font-weight: 700;
+    line-height: 1.15;
   }
-  .num {
+  .page {
+    width: 100%;
+    max-width: 1640px;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 3vw, 2.5rem);
+  }
+  /* A sign panel: solid blue with the white line that real sign sheeting carries just inside its edge. */
+  .panel {
+    --focus: var(--color-sheet);
+    position: relative;
+    background: var(--color-blue);
+    color: var(--color-sheet);
+    border-radius: var(--radius-panel);
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 2px solid var(--color-sheet);
+    border-radius: 9px;
+    pointer-events: none;
+  }
+  .btn {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border: 2px solid var(--color-blue);
+    border-radius: var(--radius-plate);
+    background: var(--color-sheet);
+    color: var(--color-blue);
+    font-stretch: 85%;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    transition:
+      background-color 120ms,
+      color 120ms;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-blue-tint);
+  }
+  .btn-main {
+    background: var(--color-blue);
+    color: var(--color-sheet);
+  }
+  .btn-main:hover:not(:disabled) {
+    background: var(--color-blue-dark);
+  }
+  .panel .btn {
+    border-color: var(--color-sheet);
+  }
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .btn-small {
+    min-height: 32px;
+    padding: 0.25rem 0.625rem;
+    border-width: 1px;
+    font-size: 0.875rem;
+  }
+  .field {
+    min-height: 44px;
+    width: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-plate);
+    background: var(--color-sheet);
+    padding: 0.5rem 0.75rem;
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+  .code {
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
-  /* Identifiers (track ids, model ids): ask for the slashed zero where the font provides it. */
-  .ident {
-    font-feature-settings: "zero" 1;
+  /* Keeps the overlay and the picture on the same rectangle in normal flow and in fullscreen. */
+  .player:fullscreen {
+    display: flex;
+    flex-direction: column;
+    background: var(--color-sheet);
+    padding-bottom: 0.5rem;
   }
-  .skeleton {
-    background: var(--color-bone);
-    border-radius: var(--radius-tag);
-  }
-  .measure {
-    max-width: 68ch;
+  .player:fullscreen .stage {
+    flex: 1;
+    min-height: 0;
+    max-height: none !important;
+    width: 100%;
+    aspect-ratio: auto !important;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rise {
-    animation: rise 200ms ease-out both;
+  html {
+    scroll-behavior: smooth;
   }
-  .spin {
-    animation: spin 900ms linear infinite;
+  /* The one authored moment: signs are planted along the road when a report opens. */
+  .planted {
+    transform-origin: 50% 100%;
+    animation: plant 420ms var(--ease-out) backwards;
   }
-  @keyframes rise {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: none; }
+  @keyframes plant {
+    from {
+      transform: translateY(14px) scaleY(0.4);
+      opacity: 0;
+    }
   }
-  @keyframes spin {
-    to { transform: rotate(360deg); }
-  }
-
-  /* The one orchestrated moment on the landing page: the hero headline resolves from a degraded look
-     (a brief soft focus plus grain) to sharp, once, in about 500ms. The text is real DOM text throughout and
-     is fully readable if this never runs, because the keyframes only describe the start of the animation. */
-  .hero-resolve {
-    animation: resolve 500ms ease-out 1 both;
-  }
-  .hero-grain {
-    animation: grain-out 500ms ease-out 1 both;
-  }
-  @keyframes resolve {
-    from { filter: blur(6px); }
-    to { filter: none; }
-  }
-  @keyframes grain-out {
-    from { opacity: 0.55; }
-    to { opacity: 0; }
-  }
-}
-
-.hero-grain {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.114 0 0 0 0 0.114 0 0 0 0 0.106 0 0 0 1.4 -0.2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
-}
-
-/* Working panel: a viewfinder with a scan line. Static (readable) without motion; the scan only runs when motion is allowed. */
-.viewfinder { position: relative; width: 7rem; height: 5rem; background: var(--color-bone); }
-.vf-corner { position: absolute; width: 14px; height: 14px; border: 0 solid var(--color-ember); }
-.vf-tl { top: 0; left: 0; border-top-width: 3px; border-left-width: 3px; }
-.vf-tr { top: 0; right: 0; border-top-width: 3px; border-right-width: 3px; }
-.vf-bl { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; }
-.vf-br { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; }
-.vf-scan { position: absolute; left: 6px; right: 6px; top: 6px; height: 2px; background: var(--color-ink); }
-.vf-dot { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--color-ember); border-radius: 50%; }
-.step-dot { width: 8px; height: 8px; margin: 4px; border: 1px solid var(--color-ink); border-radius: 50%; flex: none; }
-.step-active { background: var(--color-ink); }
-@media (prefers-reduced-motion: no-preference) {
-  .vf-scan { animation: scan 1.6s ease-in-out infinite alternate; }
-  .vf-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
-  @keyframes scan { from { transform: translateY(0); } to { transform: translateY(62px); } }
-  @keyframes pulse-dot { 50% { opacity: 0.35; } }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* Illustrated scenes keep a constant stroke width in screen pixels at every size, so small stills stay crisp. */
-.scene * {
-  vector-effect: non-scaling-stroke;
 }
