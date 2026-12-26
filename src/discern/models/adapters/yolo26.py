@@ -8,7 +8,7 @@ from discern.models.weights import WEIGHTS_DIR
 from discern.vision.boxes import Box
 
 LOCAL_WEIGHTS = WEIGHTS_DIR.parent / "road" / "weights"
-INPUT_SIZE = 960
+INPUT_SIZE = 960  # best F1 of 640, 960 and 1280 on the BDD100K tuning split
 
 
 class Yolo26Adapter:
