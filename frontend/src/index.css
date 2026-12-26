@@ -15,7 +15,7 @@
   font-display: swap;
 }
 
-/* See DESIGN.md. src/lib/contrast.test.ts reads these values and checks the pairs that carry text. */
+/* See DESIGN.md. src/lib/tokens.test.ts reads these values and checks the pairs that carry text. */
 @theme {
   --color-*: initial;
   --color-sheet: #ffffff;
