@@ -1,9 +1,11 @@
 """Train the helmet classifier: a head detector (helmet / no_helmet) for two-wheeler crops.
 
-Data: data/road/helmet_labelled/helmet_voc of cute-face/bike-helmet-dataset (CC BY 4.0, 764 pictures). The
-COCO folders of that dataset are augmented copies of the same pictures (BikesHelmets12_png_jpg.rf.*
-is a copy of BikesHelmets12.png), so using both would leak training pictures into the test split.
-Near-duplicate pictures always go to the same split.
+Data: data/road/helmet_labelled, the labelled parts of cute-face/bike-helmet-dataset (CC BY 4.0).
+Its train, valid and test folders are augmented copies of the pictures in helmet_voc
+(BikesHelmets12_png_jpg.rf.* is a copy of BikesHelmets12.png), so mixing the two would leak test
+pictures into training. Only the helmet_voc originals are used, split by the folder their copy is
+in; the originals without a copy join the test split. Pictures that look like one in a later split
+are dropped from the earlier one.
 
 Each labelled head gives one crop shaped like the crops judge_helmets sees. Training adds a small,
 blurry, dark copy of each. Prints precision and recall for bare heads by rider size; writes
@@ -30,7 +32,7 @@ from discern.road.riders import CROP_PAD, HEAD_LABELS
 from discern.vision.boxes import Box, clip, expand, iou, scale
 
 LABELS = {"With Helmet": "helmet", "Without Helmet": "no_helmet"}
-SPLITS = (("test", 0.25), ("val", 0.40), ("train", 1.0))  # cumulative share of the pictures
+FOLDERS = {"train": "train", "valid": "val", "test": "test"}
 SAME_PICTURE_BITS = 20  # of 256 dHash bits
 RIDER_HEADS = 5.0  # a seated rider's box is about five head boxes tall and three wide
 TRAIN_HEIGHTS = (35, 120)  # rider height in px of the degraded training copies
@@ -56,16 +58,14 @@ def dhash(picture: PILImage.Image) -> np.ndarray:
     return (grey[:, 1:] > grey[:, :-1]).ravel()
 
 
-def split_pictures(hashes: np.ndarray, seed: int = 0) -> list[str]:
-    """One split name per picture; pictures that look the same share the split of the first."""
-    rng = random.Random(seed)
-    names: list[str] = []
-    for i, h in enumerate(hashes):
-        same = np.flatnonzero((hashes[:i] != h).sum(axis=1) <= SAME_PICTURE_BITS)
-        draw = rng.random()
-        fresh = next(name for name, upto in SPLITS if draw < upto)
-        names.append(names[same[0]] if len(same) else fresh)
-    return names
+def drop_leaks(hashes: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Which pictures of each split to keep: none that looks like a picture of a later split."""
+    keep = {}
+    for i, (name, own) in enumerate(hashes.items()):
+        later = np.concatenate([np.empty((0, own.shape[1]), bool), *list(hashes.values())[i + 1:]])
+        distance = (own[:, None] != later[None]).sum(axis=2)
+        keep[name] = (distance > SAME_PICTURE_BITS).all(axis=1)
+    return keep
 
 
 def rider_crops(picture: PILImage.Image, heads: list[GroundTruthBox]) -> list[Crop]:
@@ -152,16 +152,23 @@ def main() -> None:
     ap.add_argument("--epochs", type=int, default=60)
     args = ap.parse_args()
 
-    voc = args.road_dir / "helmet_labelled" / "helmet_voc"
-    files = sorted((voc / "images").glob("*.png"))
-    if not files:
-        raise SystemExit(f"no annotated pictures in {voc}")
-    pictures = [PILImage.open(f).convert("RGB") for f in files]
-    names = split_pictures(np.array([dhash(p) for p in pictures]))
-    crops: dict[str, list[Crop]] = {name: [] for name, _ in SPLITS}
-    for file, picture, name in zip(files, pictures, names, strict=True):
-        crops[name] += rider_crops(picture, read_heads(voc / "annotations" / f"{file.stem}.xml"))
-    print({name: f"{names.count(name)} pictures, {len(c)} heads" for name, c in crops.items()})
+    data = args.road_dir / "helmet_labelled"
+    copy_in = {
+        f.name.split("_png_jpg.rf.")[0]: split
+        for folder, split in FOLDERS.items() for f in (data / folder).glob("*.jpg")
+    }
+    pictures: dict[str, list[tuple[Path, PILImage.Image]]] = {s: [] for s in FOLDERS.values()}
+    for file in sorted((data / "helmet_voc" / "images").glob("*.png")):
+        pictures[copy_in.get(file.stem, "test")].append((file, PILImage.open(file).convert("RGB")))
+    keep = drop_leaks({s: np.array([dhash(p) for _, p in found]) for s, found in pictures.items()})
+    crops: dict[str, list[Crop]] = {}
+    for split, found in pictures.items():
+        kept = [pair for pair, ok in zip(found, keep[split], strict=True) if ok]
+        crops[split] = [
+            crop for file, picture in kept for crop in rider_crops(
+                picture, read_heads(data / "helmet_voc" / "annotations" / f"{file.stem}.xml"))
+        ]
+        print(f"{split}: {len(kept)} of {len(found)} pictures kept, {len(crops[split])} heads")
 
     out = args.road_dir / "training" / f"helmet_{args.base.stem}"
     shutil.rmtree(out, ignore_errors=True)
