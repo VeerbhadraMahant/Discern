@@ -183,7 +183,8 @@ def main() -> None:
         f"path: {out.resolve().as_posix()}\ntrain: images/train\nval: images/val\n"
         f"names: [{', '.join(HEAD_LABELS)}]\n"
     )
-    # amp and plots stay off: both make Ultralytics download files.
+    # amp stays off because its check downloads a model. Ultralytics still fetches Arial.ttf, once,
+    # if the machine's user settings folder lacks it.
     YOLO(args.base).train(
         data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=8, workers=1, seed=0,
         amp=False, plots=False, project=out.resolve(), name="run", verbose=False,
