@@ -1,23 +1,72 @@
+<div align="center">
+
 # Discern
 
 **Find the dangerous moments in road footage.**
 
-Open a clip from a roadside camera or a dashcam. Discern finds and tracks every road user, runs seven
-safety checks, and shows you when to look and why. Then you can ask questions about the clip. Every
-flag comes with the time and what it rests on: the road users and a measurement, or, for a crash that
-only the vision model saw, a note that says so.
+Give it a clip from a road camera or a dashcam. It shows you when to look, and why.
 
-It uses open models only, costs nothing to run, and works on an 8 GB laptop GPU.
+[**Live demo**](https://diasdiscern.vercel.app/) &nbsp;|&nbsp;
+[**Demo video**](https://drive.google.com/file/d/182aPHj6CbfbNkBmFTzX002sJMPXHxHuq/view?usp=sharing) &nbsp;|&nbsp;
+[**Pitch deck**](docs/submission/Discern_Pitch_Deck.pdf) &nbsp;|&nbsp;
+[**Idea description**](docs/submission/Discern_Idea_Description.pdf)
+
+[![Tests](https://github.com/VeerbhadraMahant/Discern/actions/workflows/ci.yml/badge.svg)](https://github.com/VeerbhadraMahant/Discern/actions/workflows/ci.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-0a4a96)
+![React 19](https://img.shields.io/badge/React-19-0a4a96)
+![Runs on an 8 GB GPU](https://img.shields.io/badge/GPU-8%20GB%20laptop-f4ab00)
+
+<img src="docs/assets/demo.gif" alt="Discern in use: a busy junction in Cuttack plays with boxes on every road user, a sign on the road timeline is opened, then the full report, then a question about auto-rickshaws" width="900">
+
+<sub>A real screen recording of a real report. Footage: Subhashish Panigrahi, Wikimedia Commons, CC BY-SA 3.0.</sub>
+
+</div>
 
 > **Status: working research prototype.** It misses things and flags harmless ones, so a person should
 > look at the video before acting on a result. It is not evidence against anyone. Section 5 has the
 > measured accuracy, including what did not work.
 
+Built by **Team SafeScan, PCCOE Pune** for the **Road Safety Hackathon 2027** (CoERS, IIT Madras).
+
+## Theme and problem
+
+**Theme 2: Protecting Two-Wheeler Riders and Pedestrians.**
+
+In 2024, 1,77,175 people died on Indian roads. Two-wheeler riders were 46.2% of them and people on foot 20.6%.
+54,122 of the dead were not wearing a helmet.
+
+A crash is counted only after someone is hurt. The warnings before it, such as bare heads, three people on a bike
+and people walking in traffic, are often on camera. But nobody has time to watch hours of video to find them.
+
+<sub>Source: *Road Accidents in India 2024*, Ministry of Road Transport and Highways. Percentages as listed on the
+[hackathon page](https://coers.iitm.ac.in/road-safety-hackathon-2027/).</sub>
+
+## The solution in one minute
+
+1. **Open** a video or a photo.
+2. Discern finds and follows every road user and runs **seven safety checks**.
+3. The risky moments appear as signs on a small road. Click one to see the time, the boxes and the reason.
+4. **Ask** in plain words: "Is anyone walking on the road?"
+
+**Who uses it:** traffic police, road engineers, city bodies, colleges and fleet owners.
+
+**What is new:** it says "not checked" and why when it cannot judge, it needs no camera setup, and plain code does
+the measuring while AI only judges.
+
+| The home page | A full report |
+|-|-|
+| ![Home page with a sample clip playing](docs/assets/home.jpg) | ![Report with three flagged moments](docs/assets/report.jpg) |
+| **Ask about the clip** | **What was checked, and what was not** |
+| ![Answer that points to ten auto-rickshaws](docs/assets/ask.jpg) | ![List of the seven checks and the road users counted](docs/assets/checks.jpg) |
+
+It uses open models only, costs nothing to run, and works on an 8 GB laptop GPU.
+
 **Contents:** [1. What it checks](#1-what-it-checks) | [2. Run it](#2-run-it) |
 [3. How it works](#3-how-it-works) | [4. The paper behind it](#4-the-paper-behind-it) |
 [5. Measured results](#5-measured-results) | [6. Limits](#6-limits) |
 [7. Tests, CI and deployment](#7-tests-ci-and-deployment) | [8. Repository map](#8-repository-map) |
-[9. Licences and privacy](#9-licences-and-privacy) | [10. For contributors and agents](#10-for-contributors-and-agents)
+[9. Licences and privacy](#9-licences-and-privacy) | [10. For contributors and agents](#10-for-contributors-and-agents) |
+[11. Data](#11-data) | [12. Tech stack](#12-tech-stack) | [13. Team](#13-team)
 
 ---
 
@@ -45,6 +94,20 @@ signal and the stop line), number plates, face recognition and live streams.
 
 ## 2. Run it
 
+**Just want to look?** Open the [live demo](https://diasdiscern.vercel.app/). The sample reports need no login.
+
+**You need:** [uv](https://docs.astral.sh/uv/), Node.js 22.12 or newer, and an NVIDIA GPU with 8 GB for your own clips.
+
+**Only the site, no GPU.** The two sample reports work fully:
+
+```bash
+git clone https://github.com/VeerbhadraMahant/Discern.git
+cd Discern/frontend
+npm ci && npm run dev        # open http://localhost:5173
+```
+
+**Everything, with your own clips:**
+
 ```bash
 # one-time
 uv sync                                  # core and dev, what CI uses
@@ -66,6 +129,13 @@ and `hosted_full` (Hugging Face ZeroGPU, clips up to 30 seconds).
 
 ## 3. How it works
 
+![System architecture: cameras, website, API gate, analysis engine with seven checks, open AI models, question answering and the quality loop](docs/assets/architecture.png)
+
+White boxes are plain code, yellow boxes are AI models, red is the safety result, green is quality control.
+
+<details>
+<summary>The same flow as a text diagram</summary>
+
 ```mermaid
 flowchart TB
     CLIP[Clip] --> SHOT[Split into shots]
@@ -82,6 +152,8 @@ flowchart TB
     CHK --> REP[Safety report]
     REP --> Q[Questions]
 ```
+
+</details>
 
 - **Checks are code, with one exception.** Every count, time and distance is computed. The vision-language
   model labels scene conditions, reads questions and phrases answers. It also looks for crashes, because
@@ -292,3 +364,32 @@ does not recognise faces or read number plates.
 8. **Never commit** weights, datasets, user media, `.env` files or MLflow runs.
 9. **On a shared GPU box:** do not `uv sync` while a GPU job runs, and set `YOLO_AUTOINSTALL=false` so
    Ultralytics does not install packages by itself.
+
+## 11. Data
+
+| Data | Used for | Licence or terms |
+|-|-|-|
+| `cute-face/bike-helmet-dataset` | Training and testing the helmet model | CC BY 4.0 |
+| BDD100K, 450 photos | Choosing the score limit (150) and measuring road users (300) | Research use, not shared here |
+| `justjuu/traffic-accident-cctv-object-detection` | Testing the question that spots an earlier crash | CC0 |
+| Seven clips from Wikimedia Commons, 6.3 minutes | Testing on real roads | Listed one by one in [RESEARCH_AND_REFERENCES.md](RESEARCH_AND_REFERENCES.md) |
+| Two sample reports in `frontend/public/samples/` | The demo | CC BY-SA 3.0 and CC BY 3.0, credited on the site |
+
+## 12. Tech stack
+
+| Part | Tools |
+|-|-|
+| Website | React 19, TypeScript, Vite 8, Tailwind CSS 4, Gradio client, Phosphor icons |
+| Server and API | Python 3.12, PyTorch, Gradio 6, Pydantic |
+| Video | PyAV, OpenCV, PySceneDetect, ByteTrack from `supervision` |
+| Finding things | YOLO26m, our helmet model, YOLO-World v2, OWLv2, Grounding DINO |
+| Understanding | Qwen3-VL, SigLIP 2 |
+| Cleaning the picture | SwinIR, MPRNet, Zero-DCE++, classical dehazing |
+| Quality | pytest, Ruff, mypy, Vitest, ESLint, GitHub Actions |
+| Hosting | Vercel for the site, Hugging Face ZeroGPU for the analyser |
+
+## 13. Team
+
+**Team SafeScan, Pimpri Chinchwad College of Engineering (PCCOE), Pune**
+
+Madhav Zanwar, Divyani Papalkar, Hari Chaudhari, Veerbhadra Mahant
