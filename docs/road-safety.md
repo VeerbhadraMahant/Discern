@@ -72,7 +72,7 @@ a crash is where tracking fails: people fall, cars spin, the view shakes. On the
 none of five labelled collisions. So the vision model is also shown every two seconds of a clip as six
 numbered frames, a new window every 0.8 s, and asked whether something is hit and in which frame. A hit
 is asked about once more, with the hit in the middle of the frames and its own description as a claim to
-doubt; both answers must say yes. Then the first of the six pictures is judged alone: if it already shows a
+doubt; both answers must say yes. Then the first picture of the window that reported the hit is judged alone: if it already shows a
 wreck or a person lying on the road, the crash is an earlier one and is not reported again. The price is that
 two kinds of crash can be missed: a second one while a wreck is in view, and one the model only notices in a
 window that starts after the contact. Code turns the frame into a time, ignores contact already there in
@@ -107,8 +107,8 @@ and annotated video.
 
 ## 7. Measured results
 
-The numbers are in README section 5, from `scripts/eval_road.py` and the scripts it names. Every clip and window was
-last scored on 26 December 2026 (commit `00eb986`). A change to detection, tracking, a check or the crash question
-makes a new complete run due before its numbers are published. Ground truth for the real clips was labelled by an AI
-agent reading frames, not by a person, and is stored in `tests/fixtures/road_labels`. BDD100K and helmet labels are the
-datasets' own.
+The numbers are in README section 5, from `scripts/eval_road.py` and the scripts it names; it says where no script
+repeats them. Every clip and window was last scored on 26 December 2026 (commit `00eb986`). A change to
+detection, tracking, a check or the crash question makes a new complete run due before its numbers are published.
+Ground truth for the real clips was labelled by an AI agent reading frames, not by a person, and is stored in
+`tests/fixtures/road_labels`. BDD100K and helmet labels are the datasets' own.
