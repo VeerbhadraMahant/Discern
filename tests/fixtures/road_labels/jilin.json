@@ -1,0 +1,15 @@
+{
+  "name": "jilin", "clip": "jilin", "t0": 0.0, "t1": 42.58, "width": 1280, "height": 720,
+  "camera": "fixed", "lighting": "daylight, bright sun", "weather": "clear",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 0.0, "t_end": 4.0, "users": ["person"], "strength": "clear", "notes": "A pedestrian walks along the carriageway towards the camera and reaches the paving at about 4 s."},
+    {"kind": "possible_collision", "t_start": 4.5, "t_end": 6.0, "users": ["car", "car", "car"], "strength": "clear", "notes": "A white MPV runs into the back of a parked dark saloon at about 4.7 s and pushes it into the parked silver SUV in front; all three stop by 6 s."},
+    {"kind": "near_miss", "t_start": 3.5, "t_end": 5.0, "users": ["car", "car"], "strength": "arguable", "notes": "The approach phase of the collision."},
+    {"kind": "stopped_vehicle", "t_start": 6.0, "t_end": 36.0, "users": ["car"], "strength": "arguable", "notes": "The white MPV stays where it crashed, backing up a little at about 13 s, and drives off at 36 s. It stands along the kerb next to parked cars, so it may not count as a moving lane."}
+  ],
+  "no_event": [[6.5, 42.5]],
+  "riders": [],
+  "notes": "CCTV of a shopping street. A row of cars is parked along the far kerb and one at the right edge for the whole clip; flagging those is a false alarm. The people at the left stand on the pavement. A taxi and a white SUV pass slowly and safely."
+}

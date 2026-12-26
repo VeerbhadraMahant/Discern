@@ -1,0 +1,23 @@
+{
+  "name": "bypass_0_6", "clip": "bypass", "t0": 0.0, "t1": 6.0, "width": 1906, "height": 1080,
+  "camera": "moving", "lighting": "dull daylight, headlights on, wet reflective road", "weather": "light rain, overcast",
+  "counts": {
+    "person": {"count": 0, "min": 0, "max": 2},
+    "bicycle": {"count": 0, "min": 0, "max": 0},
+    "motorcycle": {"count": 3, "min": 3, "max": 4},
+    "car": {"count": 6, "min": 5, "max": 9},
+    "auto_rickshaw": {"count": 0, "min": 0, "max": 0},
+    "bus": {"count": 0, "min": 0, "max": 1},
+    "truck": {"count": 1, "min": 0, "max": 2},
+    "animal": {"count": 0, "min": 0, "max": 0}
+  },
+  "counts_notes": "25 px at 1280 is 37 px here. Cars: blue saloon, black MPV, silver hatchback and a dark SUV oncoming; a dark red car and a white pickup or SUV half behind it, both standing ahead with brake lights. max adds a second far oncoming car (about 36 px), a far vehicle at (1020, 520) that later turns out to be a bus, and the covered pickup if it is called a car. Truck: the pickup with a covered load at 0 s, gone within 1 s. Motorcycles: white scooter with a yellow raincoat on the left at 0 s, the scooter with a blue raincoat on the right (at 0 s and again from 4.8 s, the same rider, so one), and one standing at the guard rail at (1150, 535); another behind it only in max. Person: a figure under an umbrella behind the guard rail at (1205, 525) is recognisable only by the umbrella, so it is only in max.",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [], "no_event": [[0.0, 6.0]],
+  "riders": [
+    {"t": 0.0, "box": [463, 505, 560, 638], "people": 1, "helmets": ["unknown"], "notes": "Raincoat hood hides the head."},
+    {"t": 0.0, "box": [1520, 495, 1710, 780], "people": 1, "helmets": ["yes"], "notes": "White helmet."},
+    {"t": 5.9, "box": [1425, 498, 1560, 730], "people": 1, "helmets": ["yes"], "notes": "The same rider as at 0 s on the right."}
+  ],
+  "notes": ""
+}
