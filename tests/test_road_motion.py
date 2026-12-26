@@ -1,0 +1,94 @@
+import cv2
+import numpy as np
+import pytest
+
+from discern.config import load_settings
+from discern.models.roles import Image
+from discern.road.motion import CameraMotionEstimator, to_reference
+from discern.road.schemas import CameraMotion
+from discern.video.types import SampledFrame
+from discern.vision.boxes import Box
+
+THRESHOLDS = load_settings("local_lite").thresholds.road
+FPS = 10
+SIZE = (320, 180)
+
+
+def scene(size: tuple[int, int] = (900, 400)) -> Image:
+    """A textured static world, larger than the view."""
+    noise = np.random.default_rng(0).integers(0, 256, (size[1] // 10, size[0] // 10, 3), np.uint8)
+    return np.asarray(cv2.resize(noise, size, interpolation=cv2.INTER_CUBIC), np.uint8)
+
+
+def view(world: Image, x: float) -> Image:
+    shift = np.array([[1.0, 0.0, -x], [0.0, 1.0, -20.0]])
+    return np.asarray(cv2.warpAffine(world, shift, SIZE), np.uint8)
+
+
+def sampled(index: int, image: Image) -> SampledFrame:
+    # the original video is twice the working resolution
+    return SampledFrame(
+        index=index, time=index / FPS, image=image, original_size=(SIZE[0] * 2, SIZE[1] * 2)
+    )
+
+
+def estimate(xs: list[float], boxes: tuple[Box, ...] = ()) -> CameraMotion:
+    estimator = CameraMotionEstimator(THRESHOLDS)
+    world = scene()
+    for i, x in enumerate(xs):
+        estimator.update(sampled(i, view(world, x)), boxes)
+    return estimator.result()
+
+
+def test_a_still_camera_is_fixed_and_keeps_points_in_place() -> None:
+    motion = estimate([0.0] * 20)
+    assert motion.kind == "fixed"
+    assert to_reference(motion, 19, (200.0, 100.0)) == pytest.approx((200.0, 100.0), abs=0.5)
+
+
+def test_a_panning_camera_is_moving_and_maps_points_back_to_the_first_frame() -> None:
+    motion = estimate([3.0 * i for i in range(20)])
+    assert motion.kind == "moving"
+    assert motion.median_shift == pytest.approx(3.0 * FPS / SIZE[0], rel=0.1)
+    # panned 57 working pixels = 114 original pixels to the right
+    assert to_reference(motion, 19, (200.0, 100.0)) == pytest.approx((314.0, 100.0), abs=2.0)
+
+
+def test_a_camera_that_moves_and_then_stops_is_moving() -> None:
+    drive = [3.0 * i for i in range(20)]
+    assert estimate(drive + [drive[-1]] * 200).kind == "moving"
+
+
+def test_a_single_jolt_leaves_the_camera_fixed() -> None:
+    assert estimate([0.0] * 20 + [8.0] + [0.0] * 20).kind == "fixed"
+
+
+def test_moving_road_users_do_not_move_the_camera() -> None:
+    world, estimator = scene(), CameraMotionEstimator(THRESHOLDS)
+    for i in range(20):
+        image = view(world, 0.0)
+        image[:, 40:280] = view(world[::-1], 5.0 * i)[:, 40:280]  # traffic fills the view
+        estimator.update(sampled(i, image), [Box(30, 0, 290, 180)])
+    assert estimator.result().kind == "fixed"
+
+
+def test_a_blank_view_gives_no_motion() -> None:
+    estimator = CameraMotionEstimator(THRESHOLDS)
+    for i in range(5):
+        estimator.update(sampled(i, np.zeros((SIZE[1], SIZE[0], 3), np.uint8)), [])
+    motion = estimator.result()
+    assert motion.kind == "fixed" and motion.median_shift == 0.0
+    assert to_reference(motion, 4, (10.0, 20.0)) == (10.0, 20.0)
+
+
+def test_a_cut_starts_a_new_reference() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
+    for i in range(5):
+        estimator.update(sampled(i, view(world, 3.0 * i)), [])
+    estimator.new_shot()
+    estimator.update(sampled(5, view(world[::-1], 0.0)), [])
+    assert to_reference(estimator.result(), 5, (10.0, 20.0)) == (10.0, 20.0)
+
+
+def test_no_frames_is_a_fixed_camera() -> None:
+    assert CameraMotionEstimator(THRESHOLDS).result() == CameraMotion(kind="fixed")
