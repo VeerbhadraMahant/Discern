@@ -1,6 +1,5 @@
 import ast
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -12,10 +11,7 @@ from PIL import Image as PILImage
 import discern.serve.gpu as gpu_module
 from discern.agent.schemas import SceneProfile
 from discern.config.settings import Settings, load_settings
-from discern.experience.aggregate import Memory, MemoryVersion, OptionStat, write_memory
-from discern.experience.promotion import write_pointer
-from discern.experience.schema import Node
-from discern.feedback.schema import Feedback, feedback_to_labelled_samples
+from discern.feedback.schema import Feedback
 from discern.models.fakes import (
     FakeDetector,
     FakeEmbedder,
@@ -33,7 +29,6 @@ from discern.serve.engine import (
     LimitError,
     VideoSession,
     _seconds,
-    load_pinned_memory,
 )
 from discern.serve.gpu import gpu
 from discern.serve.session import SessionStore, UploadRejected
@@ -68,7 +63,6 @@ CLEAN_SCRIPT = [
     f'{{"factor": {SR_FACTOR}, "rationale": "small"}}',
 ]
 DETECT_SCRIPT = [
-    '{"detectors": ["yolo-world-v2", "owlv2-base"], "rationale": "both"}',
     '{"candidate": 1, "label": "car", "reject": false, "rationale": "a car"}',
 ]
 
@@ -290,15 +284,6 @@ def test_about_lists_non_commercial_models_from_the_registry(tmp_path: Path) -> 
     assert "zero-dce-pp" in text and "CC-BY-NC-4.0" in text
 
 
-def test_monitoring_says_drift_is_not_measured_without_a_memory(
-    tmp_path: Path, image_path: Path
-) -> None:
-    engine = make_engine(tmp_path, FakeVLM(CLEAN_SCRIPT))
-    engine.clean_image(image_path, engine.register_upload(image_path)[0])
-    text = engine.monitoring_markdown()
-    assert "Requests: 1" in text and "Drift: not measured" in text
-
-
 # ---- uploads, limits, TTL ---------------------------------------------------------------------
 
 
@@ -379,7 +364,6 @@ def test_ingest_ask_and_render(tmp_path: Path, clip: Path) -> None:
     vlm = FakeVLM(
         [
             profile_json("normal"),
-            '{"factor": "off", "rationale": "ok"}',
             '{"caption": "a red box"}',
             '{"query_type": "count", "targets": ["car"]}',
             '{"accept": true, "label": "car", "rationale": "a car"}',
@@ -419,7 +403,6 @@ def frames_scanned(
     vlm = FakeVLM(
         [
             profile_json("normal"),
-            '{"factor": "off", "rationale": "ok"}',
             '{"caption": "a red box"}',
             f'{{"query_type": "{query_type}", "targets": ["car"]}}',
             '{"accept": true, "label": "car", "rationale": "a car"}',
@@ -528,8 +511,6 @@ def test_feedback_carries_a_session_reference_and_the_image_size(
     )
     assert stored.feedback.image_size == (IMAGE_SIZE[0], IMAGE_SIZE[1])
     assert stored.feedback.session_ref and sid not in stored.feedback.session_ref
-    samples = feedback_to_labelled_samples([stored], engine.feedback)
-    assert len(samples) == 1
 
 
 def test_gradio_blocks_expire_their_cache_with_the_session(tmp_path: Path) -> None:
@@ -540,144 +521,6 @@ def test_gradio_blocks_expire_their_cache_with_the_session(tmp_path: Path) -> No
     serve = SETTINGS.thresholds.serve
     demo = build_app(make_engine(tmp_path, FakeVLM([])))
     assert demo.delete_cache == (int(serve.cleanup_interval_seconds), int(serve.ttl_seconds))
-
-
-# ---- experience (DetAS-X) ---------------------------------------------------------------------
-
-
-def synthetic_memory(version_id: str = "v1") -> Memory:
-    key = SceneProfile.model_validate_json(profile_json("fog")).key
-
-    def stat(node: Node, option: str, mean: float) -> OptionStat:
-        return OptionStat(
-            profile_key=key, query_type="detect", node=node, option=option, mean=mean, std=0.0,
-            count=14,
-        )
-
-    stats = (
-        stat("restorer", "dehaze", 0.52),
-        stat("restorer", "none", 0.47),
-        stat("sr", "4", 0.6),
-        stat("sr", "off", 0.5),
-        stat("detector_set", "yolo-world-v2+owlv2-base", 0.7),
-    )
-    version = MemoryVersion(
-        id=version_id, created=datetime(2026, 1, 1, tzinfo=UTC), record_count=5, source_hash="h"
-    )
-    return Memory(version=version, stats=stats)
-
-
-def settings_without_policy() -> Settings:
-    """Settings whose policy never has enough samples, so only the experience text is exercised."""
-    t = SETTINGS.thresholds
-    exp = t.experience.model_copy(update={"policy_min_count": 10**6})
-    return SETTINGS.model_copy(update={"thresholds": t.model_copy(update={"experience": exp})})
-
-
-def test_clean_image_injects_experience_into_restorer_and_sr_prompts(
-    tmp_path: Path, image_path: Path
-) -> None:
-    vlm = FakeVLM(CLEAN_SCRIPT)
-    engine = make_engine(tmp_path, vlm, settings_without_policy())
-    engine.memory = synthetic_memory()
-    engine.clean_image(image_path)
-    restorer_prompt, sr_prompt = vlm.prompts[1], vlm.prompts[3]
-    assert "Similar scenes (1): dehaze F1 0.52 (n=14) vs none 0.47 (n=14)" in restorer_prompt
-    assert "Similar scenes (1): 4 F1 0.60 (n=14) vs off 0.50 (n=14)" in sr_prompt
-
-
-def test_detect_targets_injects_experience_into_the_detector_prompt(
-    tmp_path: Path, image_path: Path
-) -> None:
-    vlm = FakeVLM(CLEAN_SCRIPT + DETECT_SCRIPT)
-    engine = make_engine(
-        tmp_path, vlm, settings_without_policy(), detections=[detection("yolo-world-v2")]
-    )
-    engine.memory = synthetic_memory()
-    engine.detect_targets(engine.clean_image(image_path), ["car"])
-    assert "Similar scenes (1): yolo-world-v2+owlv2-base F1 0.70 (n=14)" in vlm.prompts[4]
-
-
-def test_prompts_are_unchanged_without_memory(tmp_path: Path, image_path: Path) -> None:
-    with_none = FakeVLM(CLEAN_SCRIPT + DETECT_SCRIPT)
-    engine = make_engine(tmp_path / "a", with_none, detections=[detection("yolo-world-v2")])
-    engine.detect_targets(engine.clean_image(image_path), ["car"])
-    with_memory = FakeVLM(CLEAN_SCRIPT + DETECT_SCRIPT)
-    other = make_engine(
-        tmp_path / "b",
-        with_memory,
-        settings_without_policy(),
-        detections=[detection("yolo-world-v2")],
-    )
-    other.memory = synthetic_memory()
-    other.detect_targets(other.clean_image(image_path), ["car"])
-    assert with_none.prompts != with_memory.prompts
-    assert not any("Similar scenes" in p for p in with_none.prompts)
-
-
-def policy_memory() -> Memory:
-    """Strong evidence for the fog test profile: dehaze beats none, SR off beats auto."""
-    key = SceneProfile.model_validate_json(profile_json("fog")).key
-
-    def stat(node: Node, option: str, mean: float) -> OptionStat:
-        return OptionStat(
-            profile_key=key, query_type="detect", node=node, option=option, mean=mean, std=0.0,
-            count=50,
-        )
-
-    stats = (
-        stat("restorer", "dehaze", 0.7),
-        stat("restorer", "none", 0.5),
-        stat("sr", "off", 0.7),
-        stat("sr", "auto", 0.5),
-    )
-    version = MemoryVersion(
-        id="v1", created=datetime(2026, 1, 1, tzinfo=UTC), record_count=4, source_hash="h"
-    )
-    return Memory(version=version, stats=stats)
-
-
-ADJUDICATE = '{"candidate": 1, "label": "car", "reject": false, "rationale": "a car"}'
-
-
-def test_strong_experience_decides_cleaning_without_those_vlm_calls(
-    tmp_path: Path, image_path: Path
-) -> None:
-    vlm = FakeVLM([CLEAN_SCRIPT[0], ADJUDICATE])  # perception and one adjudication only
-    t = SETTINGS.thresholds  # node-wise mode: the memory holds node stats only
-    node_mode = t.experience.model_copy(update={"policy_mode": "node"})
-    settings = SETTINGS.model_copy(
-        update={"thresholds": t.model_copy(update={"experience": node_mode})}
-    )
-    engine = make_engine(tmp_path, vlm, settings, detections=[detection("yolo-world-v2")])
-    engine.memory = policy_memory()
-    result = engine.clean_image(image_path)
-    assert result.plan.restorer == "dehaze" and result.plan.use_restored
-    assert result.plan.sr_factor is None
-    assert any(d.startswith("experience policy: sr off") for d in result.plan.decisions)
-    out = engine.detect_targets(result, ["car"])
-    assert len(vlm.prompts) == 2 and len(out.detections) == 1
-    nodes = [e.node for e in result.events + out.events]
-    assert {"experience_policy.restorer", "experience_policy.sr"} <= set(nodes)
-    assert "restorer_select" not in nodes and "image_select" not in nodes
-
-
-def test_without_memory_the_policy_changes_nothing(tmp_path: Path, image_path: Path) -> None:
-    vlm = FakeVLM(CLEAN_SCRIPT)
-    engine = make_engine(tmp_path, vlm)
-    result = engine.clean_image(image_path)
-    assert len(vlm.prompts) == 4 and result.plan.sr_factor == SR_FACTOR
-    assert not any(e.node.startswith("experience_policy") for e in result.events)
-
-
-def test_pinned_memory_is_loaded_through_the_pointer_file(tmp_path: Path) -> None:
-    serve = SETTINGS.thresholds.serve.model_copy(update={"memory_dir": str(tmp_path)})
-    assert load_pinned_memory(serve) is None  # no pointer
-    write_pointer(tmp_path / serve.memory_pointer, "v1")
-    assert load_pinned_memory(serve) is None  # pointer names a missing file
-    write_memory(synthetic_memory("v1"), tmp_path)
-    memory = load_pinned_memory(serve)
-    assert memory is not None and memory.version.id == "v1"
 
 
 def test_clean_image_makes_a_display_view_for_fog_without_changing_detection_image(

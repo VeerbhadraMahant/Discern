@@ -1,5 +1,5 @@
-"""Assemble the Hugging Face Space bundle: src/discern, configs/, the classical restorers from
-legacy/v0 and the files in space/, in the repository layout so config paths resolve unchanged.
+"""Assemble the Hugging Face Space bundle: src/discern, configs/ and the files in space/, in the
+repository layout so config paths resolve unchanged.
 Data, weights and caches are never copied. Nothing is uploaded here; see deploy-space.yml.
 
 Usage: uv run python scripts/build_space_bundle.py [--out build/space] [--clean]
@@ -17,7 +17,6 @@ EXCLUDED_SUFFIXES = (".pyc", ".pt", ".pth", ".ckpt", ".safetensors", ".onnx", ".
 COPIES = (
     ("src/discern", "src/discern"),
     ("configs", "configs"),
-    ("legacy/v0/restoration.py", "legacy/v0/restoration.py"),
 )
 
 
@@ -30,12 +29,7 @@ def build_bundle(root: Path, out: Path) -> list[Path]:
     if out.exists():
         raise FileExistsError(f"{out} exists; pass --clean to replace it")
     for source, destination in COPIES:
-        src, dst = root / source, out / destination
-        if src.is_dir():
-            shutil.copytree(src, dst, ignore=_ignore)
-        else:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+        shutil.copytree(root / source, out / destination, ignore=_ignore)
     for item in sorted((root / "space").iterdir()):
         if item.is_file():
             shutil.copy2(item, out / item.name)

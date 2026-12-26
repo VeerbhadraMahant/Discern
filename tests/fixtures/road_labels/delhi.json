@@ -1,0 +1,20 @@
+{
+  "name": "delhi", "clip": "delhi", "t0": 0.0, "t1": 45.05, "width": 1920, "height": 1080,
+  "camera": "moving", "lighting": "daylight, bright with dark tree shade", "weather": "partly cloudy, dry",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "near_miss", "t_start": 0.9, "t_end": 2.4, "users": ["car", "animal"], "strength": "arguable", "notes": "A grey saloon passes within a few metres of a bull that is walking on the junction."},
+    {"kind": "no_helmet", "t_start": 3.5, "t_end": 5.1, "users": ["motorcycle"], "strength": "arguable", "notes": "The rider wears a turban, not a helmet; the head is covered but not by a helmet, and the law may exempt it."},
+    {"kind": "near_miss", "t_start": 35.3, "t_end": 37.0, "users": ["camera vehicle", "car"], "strength": "arguable", "notes": "A white hatchback overtakes very close beside the camera car."},
+    {"kind": "near_miss", "t_start": 38.3, "t_end": 40.6, "users": ["camera vehicle", "animal"], "strength": "arguable", "notes": "Two cattle walk towards the camera car and pass close on its left."},
+    {"kind": "person_on_road", "t_start": 40.6, "t_end": 41.6, "users": ["person"], "strength": "arguable", "notes": "People standing at the far stop line, small and shaded."},
+    {"kind": "person_on_road", "t_start": 42.6, "t_end": 44.5, "users": ["person"], "strength": "clear", "notes": "A pedestrian walks across the junction; the head is above the frame."}
+  ],
+  "no_event": [[2.5, 35.0]],
+  "riders": [
+    {"t": 2.5, "box": [1405, 515, 1460, 580], "people": 1, "helmets": ["unknown"], "notes": "Far side, going right."},
+    {"t": 3.95, "box": [1444, 480, 1562, 595], "people": 1, "helmets": ["no"], "notes": "Turban."}
+  ],
+  "notes": "Hand-held phone filmed out of a car. The car stands until about 32 s, then drives across the junction. Cattle stand and walk on the road throughout; there is no check for animals on the road. Reflections of passing cars show in the car's own windscreen on the right from 6 s and are not road users. no_helmet is not labelled completely: riders at the far stop line at 41 s are too small."
+}
