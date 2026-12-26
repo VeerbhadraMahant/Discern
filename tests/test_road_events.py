@@ -249,6 +249,21 @@ def test_the_traffic_of_another_view_says_nothing_about_this_one() -> None:
     assert checks["wrong_way"].ran and "1 of 2 views" in checks["wrong_way"].reason
 
 
+def test_a_view_in_which_nothing_could_be_measured_is_reported() -> None:
+    tiny = track(90, "car", line(300, 420, 5, t0=30), t0=30, t1=36, size=(4, 3))
+    _, checks = run([*traffic(), tiny], cuts=(28.0,))
+    for kind in ("possible_collision", "near_miss", "person_on_road", "stopped_vehicle"):
+        assert checks[kind].ran and "1 of 2 views" in checks[kind].reason, kind
+
+
+def test_a_check_that_ran_in_no_view_gives_the_reason_of_a_measured_view() -> None:
+    tiny = track(90, "car", line(300, 420, 5), t1=6, size=(4, 3))
+    car = track(91, "car", line(300, 420, 50, t0=10), t0=10, t1=16)
+    _, checks = run([tiny, car], camera=MOVING, cuts=(8.0,))
+    for kind in ("wrong_way", "stopped_vehicle"):
+        assert not checks[kind].ran and "The camera moves" in checks[kind].reason
+
+
 def test_opposite_lanes_are_not_wrong_way() -> None:
     assert wrong_way(run([*traffic(390), *traffic(450, vx=-300, first_id=40)])[0]) == []
 
@@ -280,8 +295,10 @@ def test_brief_move_against_the_flow_is_ignored() -> None:
 
 
 def test_a_camera_that_could_not_be_measured_skips_them_and_says_why() -> None:
-    _, checks = run(traffic(), camera=CameraMotion(kind="unknown"))
-    for kind in ("wrong_way", "stopped_vehicle"):
+    ahead = track(1, "person", line(640, 520), t1=3, size=(50, 150))
+    events, checks = run([*traffic(), ahead], camera=CameraMotion(kind="unknown"))
+    assert on_road(events) == []  # neither the traffic nor the picture says where the road is
+    for kind in ("person_on_road", "wrong_way", "stopped_vehicle"):
         assert not checks[kind].ran and "too little to tell" in checks[kind].reason
     assert checks["near_miss"].ran and "too little to tell" in checks["near_miss"].reason
 

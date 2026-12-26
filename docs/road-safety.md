@@ -72,14 +72,15 @@ a crash is where tracking fails: people fall, cars spin, the view shakes. On the
 none of five labelled collisions. So the vision model is also shown every two seconds of a clip as six
 numbered frames, a new window every 0.8 s, and asked whether something is hit and in which frame. A hit
 is asked about once more, with the hit in the middle of the frames and its own description as a claim to
-doubt; both answers must say yes. Code turns the frame into a time, ignores contact already there in frame 1 (an earlier window saw it, or it is
-an old wreck), and joins neighbouring windows into one event. Such an event has no `track_ids` and no
-measurements, is always `review`, and says so. A moment the model could not judge is reported in the
-check's reason.
+doubt; both answers must say yes. Code turns the frame into a time, ignores contact already there in frame 1
+(an earlier window saw it, or it is an old wreck), and joins neighbouring windows into one event. Such an
+event has no `track_ids` and no measurements, is always `review`, and says so. A moment the model could not
+judge is reported in the check's reason.
 
 **Unknown camera.** At night or in dense fog there may be too little background to follow. If most steps
-could not be measured and no movement was seen, the camera is `unknown`: the two fixed-camera checks do
-not run, the dashcam rule is skipped, and the reasons say why.
+could not be measured, and the others do not show 2 seconds of movement, the camera is `unknown`: the two
+fixed-camera checks and the check for people on the road do not run, the danger to a camera vehicle is not
+checked, and the reasons say why.
 
 **Cuts.** After a cut the camera may show another place. Tracks are never joined across a cut, and the
 road and its traffic are learned anew in every shot.

@@ -81,6 +81,23 @@ def test_a_blank_view_does_not_say_whether_the_camera_moves() -> None:
     assert to_reference(motion, 4, (10.0, 20.0)) == (10.0, 20.0)
 
 
+def test_a_short_light_in_the_dark_does_not_say_that_the_camera_moves() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
+    dark = np.zeros((SIZE[1], SIZE[0], 3), np.uint8)
+    for i in range(40):
+        lit = i in (20, 21)
+        estimator.update(sampled(i, view(world, 3.0 * i) if lit else dark), [])
+    assert estimator.result().kind == "unknown"
+
+
+def test_a_drive_that_ends_in_the_dark_is_still_a_drive() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
+    dark = np.zeros((SIZE[1], SIZE[0], 3), np.uint8)
+    for i in range(65):
+        estimator.update(sampled(i, view(world, 3.0 * i) if i < 30 else dark), [])
+    assert estimator.result().kind == "moving"
+
+
 def test_a_cut_starts_a_new_reference() -> None:
     estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
     for i in range(5):

@@ -24,6 +24,7 @@ ANCHOR_INLIERS = 0.5  # share of an anchor's points that must still match to kee
 # cameras shift up to 0.004 of the width per second, a hand-held standing phone 0.020, and cameras
 # on moving vehicles 0.10 or more.
 WINDOW_SECONDS = 2.0
+MOVING_STEPS = 20  # measured steps (2 s at 10 a second) that show movement when most show nothing
 
 _Grey = npt.NDArray[np.uint8]
 _Points = npt.NDArray[np.float32]  # (n, 2), pixels at FLOW_WIDTH
@@ -130,7 +131,8 @@ class CameraMotionEstimator:
     def result(self) -> CameraMotion:
         shift = _busiest_window(self._times, self._shifts)
         kind: CameraKind = "moving" if shift > self._moving_shift else "fixed"
-        if kind == "fixed" and self._unmeasured > len(self._times):  # it may have moved unseen
+        few = len(self._times) < MOVING_STEPS  # a light that passed by
+        if self._unmeasured > len(self._times) and (kind == "fixed" or few):  # may move unseen
             kind = "unknown"
         return CameraMotion(
             kind=kind,

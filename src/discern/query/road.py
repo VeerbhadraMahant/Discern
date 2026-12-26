@@ -68,7 +68,7 @@ SAFETY_WORDS = (
 )
 # "on the road" alone only says where things are ("how many cars are on the road?"), and "how many
 # people are on the road?" asks for a count
-_ON_ROAD_NEEDS = r"person|people|pedestrians?|any(one|body)|some(one|body)|who|walk\w*|jaywalk\w*"
+_ON_ROAD_NEEDS = r"person|people|pedestrians?|any(one|body)|some(one|body)|who|walk\w*"
 
 
 def _words(text: str) -> str:
@@ -92,8 +92,10 @@ def asked_checks(question: str) -> list[EventKind] | None:
     """The checks a question names, all of them for a general safety question (an empty list), or
     None when it is about something else."""
     named = [k for k, words in CHECK_WORDS.items() if _named(words, question)]
-    if "person_on_road" in named and (
-        not _named(_ON_ROAD_NEEDS, question) or _named("how many|number of|count", question)
+    if (
+        "person_on_road" in named
+        and not _named(r"jaywalk\w*", question)
+        and (not _named(_ON_ROAD_NEEDS, question) or _named("how many|number of|count", question))
     ):
         named.remove("person_on_road")
     if named:

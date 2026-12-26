@@ -389,7 +389,9 @@ def test_a_failure_after_the_analysis_does_not_cost_the_analysis_again(
         patched.setattr(engine_module, "plays_in_browser", broken)
         engine.analyse(sid)
     assert engine.session(sid).report is None
+    engine.session(sid).seconds = 100.0  # as if the analysis had taken this long
     assert engine.analyse(sid).report is not None
+    assert engine.session(sid).seconds > 100.0
 
 
 def test_a_session_does_not_expire_during_its_own_analysis(tmp_path: Path, clip: Path) -> None:
@@ -504,7 +506,8 @@ def test_anything_else_is_searched_for_with_ids_that_do_not_clash(
 
 
 def test_nothing_is_reported_absent_when_no_search_model_loads(tmp_path: Path, clip: Path) -> None:
-    engine, sid = ready(tmp_path, clip, '{"query_type": "count", "targets": ["traffic cone"]}')
+    reply = '{"query_type": "count", "targets": ["traffic cone"]}'
+    engine, sid = ready(tmp_path, clip, reply, reply)
     working = engine.manager._loader
 
     def loader(entry: RegistryEntry) -> object:
@@ -515,6 +518,9 @@ def test_nothing_is_reported_absent_when_no_search_model_loads(tmp_path: Path, c
     engine.manager._loader = loader
     with pytest.raises(EngineError, match="nothing was searched"):
         engine.ask(sid, "How many traffic cones are there?")
+    # on a Space an error raised in the GPU worker loses its text, so it comes back as a result
+    result = engine._ask_gpu(engine.session(sid), "How many traffic cones are there?")
+    assert isinstance(result, EngineError)
 
 
 def test_the_road_detector_takes_no_part_in_open_questions(

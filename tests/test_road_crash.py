@@ -83,8 +83,9 @@ def test_a_frame_number_the_model_made_up_stays_inside_the_window(clip: VideoIng
 def test_a_hit_without_frame_or_description_still_counts(
     clip: VideoIngest, incomplete: str
 ) -> None:
-    assert len(watch(clip, incomplete, says(3), says(), says(), says()).hits) == 1
-    assert len(watch(clip, says(3), incomplete, says(), says(), says()).hits) == 1
+    first = watch(clip, incomplete, says(3), says(), says(), says())
+    second = watch(clip, says(3), incomplete, says(), says(), says())
+    assert [(len(seen.hits), seen.unanswered) for seen in (first, second)] == [(1, 0), (1, 0)]
 
 
 def test_a_collision_check_that_could_not_measure_ran_once_the_model_looked() -> None:

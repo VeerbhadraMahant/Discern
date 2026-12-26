@@ -124,14 +124,15 @@ defaults in `configs/thresholds.yaml`. Where we differ:
 Every number here comes from a run of the code in this repository. The test sets are small, so read them as a
 rough guide and not as a benchmark.
 
-**Finding road users.** YOLO26m at 960 px on 450 labelled BDD100K photos, 150 for each condition. The score
-threshold came from a separate set of 150 photos.
+**Finding road users.** YOLO26m at 960 px on 300 labelled BDD100K photos, 100 for each condition, after the double
+boxes are removed as in the app. The score threshold came from 150 other photos. No script in this repository
+repeats this table yet.
 
 | Condition | F1 at IoU 0.5 |
 |-|-|
-| Clear | 0.69 |
-| Rain | 0.69 |
-| Night | 0.58 |
+| Clear | 0.71 |
+| Rain | 0.71 |
+| Night | 0.60 |
 
 **Bare heads.** The helmet model on 198 held-out pictures with 381 labelled heads, by the height of the rider in
 the picture. It finds about half of the bare heads and is usually right when it reports one. Riders under 60 px are
@@ -154,7 +155,7 @@ The first complete run, before the vision model looked for crashes:
 |-|-|-|
 | Possible collision | 0 of 5 | no flags |
 | Near miss | 0 of 1 | 0 of 4 |
-| No helmet | 1 of 1 | 0 of 1 |
+| No helmet | 1 of 4 bare-headed riders | 0 of 1 |
 | Person on the road | 2 of 7 | 13 of 13, 12 of them at one junction where people are on the road all the time |
 | Overloaded, wrong way, stopped vehicle | none in the clips | no flags |
 
@@ -163,12 +164,12 @@ that found the labelled rider is not in it.
 
 That run found none of the collisions, which is why the vision model now looks too. With it, two of the whole clips
 and four 6-second windows were run again: it found 1 of the 2 labelled collisions, with no false collision flag.
-**The other clips have not been scored since, and neither have the fixes that came after.** The question put to the
-model was also written while looking at these clips, so expect less on new footage.
+**The other clips have not been scored since, and neither have the fixes that came after.** The limits of the checks
+and the question put to the model were also set while looking at these same clips, so expect less on new footage.
 
 | Also measured in the first run | Result |
 |-|-|
-| Fixed or moving camera | right in all 13 clips and windows |
+| Fixed or moving camera | right in all 7 clips and the 6 windows cut from them, the clips its limit was set on |
 | Counts in six 6 to 20 second windows, inside the labelled range | buses 6 of 6, auto-rickshaws 5, cars 4, people 4, motorcycles 4, trucks 3 |
 | Cars, average difference from the label | 5, usually too many, because a car that is lost and found again counts twice |
 | Labelled two-wheeler riders that were matched to a vehicle | 5 of 22 |
@@ -195,7 +196,7 @@ model was also written while looking at these clips, so expect less on new foota
 - **Speed:** about 7 seconds of work for each second of video on an RTX 4060 laptop, plus loading the models.
 - **The free online analyser is small.** It takes clips up to 30 seconds: a 15-second clip needs about 40 seconds
   of GPU time, and a visitor without a Hugging Face login gets 2 minutes and only a few runs a day. Questions
-  about the safety checks need no GPU, other questions do.
+  about the safety checks need no GPU unless they name a time, other questions do.
 
 ## 7. Tests, CI and deployment
 

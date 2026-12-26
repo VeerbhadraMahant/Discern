@@ -2,7 +2,7 @@
 
 import pytest
 
-from discern.agent.nodes.query_parse import query_parse
+from discern.agent.nodes.query_parse import needs_no_model, query_parse
 from discern.models.fakes import FakeVLM
 from discern.query.answer import safety_answer, template_answer, verify
 from discern.query.executors import execute
@@ -154,6 +154,7 @@ def test_the_number_of_tracks_is_not_an_accepted_count_of_people() -> None:
         ("How many cars are on the road?", None),
         ("How many people are there?", None),
         ("How many people are on the road?", None),
+        ("How many jaywalkers were there?", ["person_on_road"]),
         ("Is there a crash barrier?", None),
         ("How many safety cones are there?", None),
         ("Was there a crash?", ["possible_collision"]),
@@ -172,6 +173,31 @@ def test_a_safety_question_reaches_the_report_whatever_the_parser_says(reply: st
     )
     assert isinstance(plan, QueryPlan)
     assert (plan.query_type, plan.checks) == ("safety", ["no_helmet"])
+
+
+@pytest.mark.parametrize(
+    ("question", "free"),
+    [
+        ("Which one should I look at first?", True),
+        ("Did two cars crash?", True),
+        ("Any near misses in the first ten seconds?", False),
+        ("Any near misses after 0:05?", False),
+        ("Any near misses between ten and twenty?", False),
+        ("Any near misses within one second?", False),
+        ("Which cars are red?", False),
+    ],
+)
+def test_only_a_time_span_or_another_subject_needs_the_model(question: str, free: bool) -> None:
+    assert needs_no_model(question) is free
+
+
+def test_a_time_span_in_words_is_kept() -> None:
+    reply = (
+        '{"query_type": "count", "targets": ["car"], "time_range": {"start": 10, "end": 20}}'
+    )
+    question = "How many cars between ten and twenty?"
+    plan = query_parse(FakeVLM([reply]), TraceCollector(), question, [])
+    assert isinstance(plan, QueryPlan) and plan.time_range is not None
 
 
 def test_a_time_span_the_question_does_not_state_is_dropped() -> None:

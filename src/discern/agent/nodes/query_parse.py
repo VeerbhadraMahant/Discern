@@ -2,6 +2,7 @@
 (system-design 5.5 and 5.6). References are checked in code; an unresolvable one yields a
 clarifying question instead of a guess."""
 
+import re
 from collections.abc import Sequence
 
 from pydantic import BaseModel
@@ -36,10 +37,22 @@ def _references(plan: QueryPlan) -> list[str]:
     return refs
 
 
+_TIME = re.compile(r"\d|\b(seconds|secs?|minutes?|mins?)\b", re.IGNORECASE)
+_AFTER = re.compile(
+    r"\b(?:between|from|after|before|until|last|first|within|in|at) (\w+)", re.IGNORECASE
+)
+
+
+def _may_name_a_time(question: str) -> bool:
+    """A digit, a unit, or a number word where a time would stand ("between ten and twenty")."""
+    numbers = extract_numbers(" ".join(_AFTER.findall(question)))
+    return _TIME.search(question) is not None or any(numbers)
+
+
 def needs_no_model(question: str) -> bool:
-    """Whether the report alone answers it: it names a safety check, and no number that could be a
+    """Whether the report alone answers it: it names a safety check, and nothing that could be a
     time span, which only the model can read."""
-    return asked_checks(question) is not None and not any(extract_numbers(question))
+    return asked_checks(question) is not None and not _may_name_a_time(question)
 
 
 def query_parse(
@@ -74,7 +87,7 @@ def query_parse(
         lambda: QueryPlan(query_type="describe"),
         trace,
     )
-    if not any(extract_numbers(question)):
+    if not _may_name_a_time(question):
         plan = plan.model_copy(update={"time_range": None})
     checks = asked_checks(question)
     if checks is not None:

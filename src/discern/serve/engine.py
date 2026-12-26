@@ -429,7 +429,8 @@ class Engine:
         session = self.session(session_id)
         if session.report is not None:
             return session
-        started, before = time.perf_counter(), self._gpu_total_ms()
+        # an earlier try that failed after the analysis took time too
+        started, before = time.perf_counter() - session.seconds, self._gpu_total_ms()
         report(0.0, "checking the upload")
         info = probe(session.media)
         max_pixels = self.settings.thresholds.serve.max_pixels
@@ -444,16 +445,16 @@ class Engine:
                 if isinstance(item, VideoError):
                     raise item
                 if isinstance(item, Done):
-                    session.ingest, *found = item.value
-                    session.analysed = tuple(found)
+                    session.ingest, found, events = item.value
                 else:
                     report(GPU_SHARE * item[0], item[1])
+            session.analysed = found, events + self._gpu_event("analyse", before)
+            session.seconds = time.perf_counter() - started
         report(GPU_SHARE, "preparing the report")
         assert session.ingest is not None and session.analysed is not None
-        result, events = session.analysed
+        result, session.trace = session.analysed
         session.thumbs = _event_thumbs(session.ingest, result)
         session.playable = self._playable(session)
-        session.trace = events + self._gpu_event("analyse", before)
         session.seconds = time.perf_counter() - started
         session.report = result
         return self.session(session_id)
@@ -499,8 +500,11 @@ class Engine:
         return detect
 
     @gpu(duration=_ask_seconds)
-    def _ask_gpu(self, session: Session, question: str) -> Answered:
-        return self._answer(session, question)
+    def _ask_gpu(self, session: Session, question: str) -> Answered | EngineError:
+        try:
+            return self._answer(session, question)
+        except EngineError as err:  # raised in the Space's GPU worker it would lose its text
+            return err
 
     def _answer(self, session: Session, question: str) -> Answered:
         trace = TraceCollector()
@@ -551,7 +555,10 @@ class Engine:
         before = self._gpu_total_ms()
         # a visitor of the Space has few GPU runs a day, so none is spent on reading the report
         answer = self._answer if needs_no_model(question) else self._ask_gpu
-        result, text, session.conversation, session.index, events = answer(session, question)
+        answered = answer(session, question)
+        if isinstance(answered, EngineError):
+            raise answered
+        result, text, session.conversation, session.index, events = answered
         return Answer(text, result, events + self._gpu_event("ask", before))
 
     # ---- feedback, notes ---------------------------------------------------------------------

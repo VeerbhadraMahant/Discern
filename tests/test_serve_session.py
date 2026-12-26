@@ -114,6 +114,13 @@ def test_missing_marker_counts_as_expired(tmp_path: Path) -> None:
     assert store.cleanup_expired() == [sid]
 
 
+def test_a_marker_that_is_being_rewritten_does_not_expire_the_session(tmp_path: Path) -> None:
+    store = SessionStore(tmp_path / "sessions", 100.0)
+    sid = store.create()
+    (store.root / sid / ".touched").write_text("")  # what a sweep sees in the middle of a touch
+    assert store.cleanup_expired() == []
+
+
 def test_delete(tmp_path: Path) -> None:
     store = make(tmp_path, Clock())
     sid = store.create()

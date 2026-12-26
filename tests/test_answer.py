@@ -112,9 +112,19 @@ def test_verify_catches_a_wrong_count() -> None:
     assert verify("There are three cars.", COUNT_FACTS, TOLERANCE)
 
 
-@pytest.mark.parametrize("text", ["No cars were seen.", "There aren't any cars."])
-def test_verify_catches_a_no_when_something_was_counted(text: str) -> None:
-    assert verify(text, COUNT_FACTS, TOLERANCE) == ["it says no, but the facts count 2"]
+@pytest.mark.parametrize(
+    "text",
+    ["No cars were seen.", "There aren't any cars.", "Nobody was seen.", "I can\u2019t see any."],
+)
+@pytest.mark.parametrize("kind", ["count", "locate", "temporal", "refine"])
+def test_verify_catches_a_no_when_something_was_counted(text: str, kind: str) -> None:
+    facts = COUNT_FACTS.model_copy(update={"query_type": kind})
+    assert verify(text, facts, TOLERANCE) == ["it says no, but the facts count 2"]
+
+
+def test_verify_lets_a_comparison_be_answered_with_no() -> None:
+    facts = COUNT_FACTS.model_copy(update={"query_type": "compare", "compared": {"R1": 2, "R2": 5}})
+    assert verify("No, there are 2 cars and 5 trucks.", facts, TOLERANCE) == []
 
 
 def test_verify_catches_a_wrong_timestamp() -> None:

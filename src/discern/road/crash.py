@@ -104,7 +104,7 @@ def watch_for_crashes(
             if answer.hit:
                 _add(watch.hits, window[0].time, window[-1].time, frames[at].time)
         watch.asked += 1
-        watch.unanswered += not answer.what_happens
+        watch.unanswered += not (answer.hit or answer.what_happens)
         progress(watch.asked / len(windows))
     return watch
 

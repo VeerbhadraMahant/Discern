@@ -16,7 +16,7 @@ export interface MeasuredResult {
 const CLIPS = "seven real clips, 6.3 minutes, labelled by an AI agent";
 
 export const RESULTS: MeasuredResult[] = [
-  { what: "Finding road users, clear day", value: "0.69", metric: "F1 score, where 1 is perfect", data: "150 BDD100K photos; 0.69 in rain and 0.58 at night" },
+  { what: "Finding road users, clear day", value: "0.71", metric: "F1 score, where 1 is perfect", data: "100 BDD100K photos; 0.71 in rain and 0.60 at night, 100 photos each" },
   { what: "Bare heads found", value: "0.53", metric: "share of bare heads found; 0.94 of those reported were right", data: "198 held-out pictures, riders 100 pixels tall" },
   { what: "Collisions, by measuring alone", value: "0 of 5", metric: "labelled collisions found. This is why a vision model now looks for crashes too", data: CLIPS },
   { what: "Collisions, with the vision model", value: "1 of 2", metric: "labelled collisions found, with no false one. The other clips have not been scored again yet", data: "two of the seven clips and four 6-second windows" },
