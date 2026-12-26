@@ -17,6 +17,7 @@ from discern.road.contact import (
     pair_events,
 )
 from discern.road.kinematics import (
+    CORE,
     FLOW_AGREEMENT,
     ROAD_MIN_VEHICLES,
     Bools,
@@ -39,6 +40,7 @@ from discern.video.types import Track
 CONTACT_KINDS: tuple[EventKind, EventKind] = ("possible_collision", "near_miss")
 TWO_WHEELERS = ("motorcycle", "bicycle")
 RUNNING_SPEED = 3.0  # own lengths per second; a faster "person" rides something undetected
+FOOT_MARGIN = 0.1  # of the own height: boxes of a hider and the hidden rarely meet exactly
 MOSTLY = 0.7  # share of samples that must agree before a stretch of time counts
 
 AGAINST = -0.7  # cosine: more than about 135 degrees away from the flow
@@ -70,13 +72,13 @@ def run_checks(
     paths = build_paths(list(usable.values()), camera, frame_size)
     # people on a vehicle move with it: the vehicle stands for them
     rider_ids = {i for r in riders for i in r.person_tracks}
-    users = [
-        (p, on)
-        for p, on in zip(paths, _aboard(paths), strict=True)
-        if p.id not in rider_ids and on.mean() < 0.5
+    aboard, hidden = _covered(paths)
+    everyone = [p for p in paths if p.id not in rider_ids and aboard[p.id].mean() < 0.5]
+    walkers = [
+        (p, ~aboard[p.id] & ~hidden[p.id])
+        for p in everyone
+        if p.label == "person" and np.median(p.speed) < RUNNING_SPEED
     ]
-    walkers = [u for u in users if u[0].label == "person" and np.median(u[0].speed) < RUNNING_SPEED]
-    everyone = [p for p, _ in users]
     contacts = pair_events(everyone, camera.kind == "moving", thresholds)
     if camera.kind == "moving":
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
@@ -90,7 +92,7 @@ def run_checks(
         _no_helmet(ridden, thresholds),
         _overloaded(ridden, thresholds),
         _person_on_road(walkers, road, frame_size, thresholds),
-        _wrong_way(paths, road, thresholds),
+        _wrong_way(paths, hidden, road, thresholds),
         _stopped(paths, road, duration, thresholds),
     ]
     events = sorted((e for new, _ in found for e in new), key=lambda e: e.t_start)
@@ -148,28 +150,34 @@ def _overloaded(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Fou
     return events, Check(kind="overloaded_two_wheeler", ran=True, reason=why)
 
 
-def _aboard(paths: Sequence[Path]) -> list[Bools]:
-    """Per path, the samples in which a person sits on a two-wheeler or inside a vehicle's box."""
-    flag = np.zeros(sum(len(p.t) for p in paths), dtype=bool)
+def _covered(paths: Sequence[Path]) -> tuple[dict[int, Bools], dict[int, Bools]]:
+    """Per track id, the samples in which a person sits on a two-wheeler or inside a vehicle's
+    box, and those in which a nearer road user hides the place where the feet or wheels are."""
     if not paths:
-        return []
+        return {}, {}
     seen = np.concatenate([p.seen for p in paths])
     label = np.concatenate([np.full(len(p.t), p.label) for p in paths])
+    person, two_wheeler = label == "person", np.isin(label, TWO_WHEELERS)
+    vehicle = ~person & (label != "animal")
+    aboard, hidden = np.zeros((2, len(seen)), dtype=bool)
     for at in by_frame(paths):
-        people = at[label[at] == "person"]
-        vehicles = at[(label[at] != "person") & (label[at] != "animal")]
-        if not len(people) or not len(vehicles):
-            continue
-        p, v = seen[people][:, None], seen[vehicles][None]
-        x = (p[..., 0] + p[..., 2]) / 2
-        astride = (v[..., 0] <= x) & (x <= v[..., 2])
-        astride &= (v[..., 1] <= p[..., 3]) & (p[..., 3] <= v[..., 3])
+        p, v = seen[at][:, None], seen[at][None]
+        x, lift = (p[..., 0] + p[..., 2]) / 2, FOOT_MARGIN * (p[..., 3] - p[..., 1])
+        below = (v[..., 0] <= x) & (x <= v[..., 2])
+        nearer = v[..., 3] > p[..., 3] + lift
+        hidden[at] = (below & nearer & (v[..., 1] <= p[..., 3] + lift)).any(axis=1)
+        astride = below & (v[..., 1] <= p[..., 3]) & (p[..., 3] <= v[..., 3])
         shared = np.minimum(p[..., 2:], v[..., 2:]) - np.maximum(p[..., :2], v[..., :2])
         whole = (p[..., 2:] - p[..., :2]).prod(axis=-1)
         inside = shared.clip(min=0).prod(axis=-1) >= MOSTLY * whole
-        two_wheeler = np.isin(label[vehicles], TWO_WHEELERS)
-        flag[people] = np.where(two_wheeler, astride, inside).any(axis=1)
-    return np.split(flag, np.cumsum([len(p.t) for p in paths])[:-1])
+        carried = np.where(two_wheeler[at], astride, inside) & vehicle[at]
+        aboard[at] = person[at] & carried.any(axis=1)
+    ends = np.cumsum([len(p.t) for p in paths])[:-1]
+    ids = [p.id for p in paths]
+    return (
+        dict(zip(ids, np.split(aboard, ends), strict=True)),
+        dict(zip(ids, np.split(hidden, ends), strict=True)),
+    )
 
 
 def _person_on_road(
@@ -186,14 +194,14 @@ def _person_on_road(
         around = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))
         well_inside = np.asarray(around.all(axis=(2, 3)))
     stays: list[tuple[float, float, int, bool]] = []
-    for p, aboard in walkers:
+    for p, afoot in walkers:
         if road is not None:
             at = road.cells(p.foot)
             on, clear = surface[at], well_inside[at]
         else:
             on = in_path(p.seen, frame_size)
             clear = in_path(p.seen, frame_size, 1 - t.review_margin)
-        on = on & ~aboard
+        on = on & afoot
         for a, b in runs(on, p.t, max_gap=1.0):
             seconds = p.t[b] - p.t[a]
             if seconds >= t.person_on_road_seconds and on[a : b + 1].mean() >= MOSTLY:
@@ -234,7 +242,9 @@ def _stay_event(stays: Sequence[tuple[float, float, int, bool]]) -> SafetyEvent:
     )
 
 
-def _wrong_way(paths: Sequence[Path], road: RoadMap | None, t: RoadThresholds) -> Found:
+def _wrong_way(
+    paths: Sequence[Path], hidden: dict[int, Bools], road: RoadMap | None, t: RoadThresholds
+) -> Found:
     if road is None:
         return [], Check(kind="wrong_way", ran=False, reason=NEEDS_FIXED)
     events = []
@@ -249,10 +259,9 @@ def _wrong_way(paths: Sequence[Path], road: RoadMap | None, t: RoadThresholds) -
         at = road.cells(p.foot)
         speed = np.hypot(p.vel[:, 0], p.vel[:, 1])
         cosine = (p.vel * flow[at]).sum(axis=1) / np.maximum(speed * strength[at], 1e-9)
-        going = decided[at] & (p.speed >= t.moving_speed)
+        # where a neighbour hides the wheels, the box ends in the lane beyond
+        going = decided[at] & (p.speed >= t.moving_speed) & ~hidden[p.id]
         against = going & (cosine <= AGAINST)
-        # A vehicle in its own lane reads as wrong-way where a neighbour hides its wheels and
-        # its box ends in the lane beyond, so it must be against the flow wherever it is known.
         if against.sum() < MOSTLY * going.sum():
             continue
         for a, b in runs(against, p.t, max_gap=SAME_SITUATION):
@@ -307,29 +316,21 @@ def _stopped(
     if not (road.vehicles >= ROAD_MIN_VEHICLES).any():
         return [], Check(kind="stopped_vehicle", ran=False, reason=NO_ROAD)
     vehicles = [p for p in paths if p.label in MOTOR_VEHICLES]
-    drives = []
-    for p in vehicles:
-        going = p.speed >= t.moving_speed
-        drives.append((p.id, p.t[going], *road.cells(p.foot[going])))
+    drives = [(q.id, q.t[on], q.foot[on]) for q in vehicles for on in [q.speed >= t.moving_speed]]
     stops = []
     for p in vehicles:
         for a, b in _stops(p):
-            rows, cols = road.footprint(np.median(p.box[a : b + 1], axis=0))
+            foot = np.median(p.foot[a : b + 1], axis=0)
+            x1, y1, x2, y2 = np.median(p.box[a : b + 1], axis=0)
+            reach = np.array([CORE * (x2 - x1) / 2, (y2 - y1) / 4])
             # Nobody can drive through a vehicle, so only traffic from before or after the stop
             # shows that this is a lane. A parked car that never moves is not judged at all.
-            others = sum(
-                bool(
-                    (
-                        ((when < p.t[a]) | (when > p.t[b]))
-                        & (rows.start <= r) & (r < rows.stop)
-                        & (cols.start <= c) & (c < cols.stop)
-                    ).any()
-                )
-                for i, when, r, c in drives
-                if i != p.id
-            )
+            others = 0
+            for i, when, feet in drives:
+                free = feet[(when < p.t[a]) | (when > p.t[b])]
+                over = (np.abs(free - foot) <= reach).all(axis=1)
+                others += i != p.id and bool(over.any())
             if others >= ROAD_MIN_VEHICLES:
-                foot = np.median(p.foot[a : b + 1], axis=0)
                 stops.append((p, float(p.t[a]), float(p.t[b]), foot, p.size[a], others, b - a))
     events = []
     for p, start, end, foot, size, others, samples in stops:

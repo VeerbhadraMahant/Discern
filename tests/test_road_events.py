@@ -240,6 +240,13 @@ def test_mixed_flow_decides_nothing() -> None:
     assert not checks["wrong_way"].ran and checks["wrong_way"].reason
 
 
+def test_wheels_hidden_by_a_nearer_lane_do_not_read_as_the_wrong_way() -> None:
+    """Behind a slow bus only the top of the car shows, and its box ends in the far lane."""
+    bus = track(1, "bus", line(1050, 470, -100, t0=12), t0=12, t1=18, size=(380, 82))
+    car = track(2, "car", line(1000, 392, -100, t0=12), t0=12, t1=18, size=(110, 32))
+    assert wrong_way(run([*traffic(390, n=6), bus, car])[0]) == []
+
+
 def test_wrong_way_needs_enough_other_vehicles() -> None:
     against = track(1, "car", line(1200, 420, -150, t0=5), t0=5, t1=11)
     events, checks = run([*traffic(n=3), against])
