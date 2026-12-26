@@ -6,9 +6,10 @@ from discern.road.detect import detect_road_users
 from discern.vision.boxes import Box
 
 IMAGE = np.zeros((100, 200, 3), np.uint8)
+HERE = Box(10, 10, 60, 50)
 
 
-def det(label: str, score: float, box: Box = Box(10, 10, 60, 50)) -> Detection:
+def det(label: str, score: float, box: Box = HERE) -> Detection:
     return Detection(box=box, label=label, score=score, detector="fake")
 
 

@@ -41,7 +41,7 @@ def _background_corners(grey: _Grey, boxes: Sequence[Box], scale: float) -> _Poi
         x1, y1, x2, y2 = (max(0, round(c * scale)) for c in box)
         mask[y1 : y2 + 1, x1 : x2 + 1] = 0
     corners = cv2.goodFeaturesToTrack(grey, MAX_POINTS, 0.01, 8, mask=mask)
-    return np.empty((0, 2), np.float32) if corners is None else corners.reshape(-1, 2)
+    return np.asarray([] if corners is None else corners, np.float32).reshape(-1, 2)
 
 
 def _follow(view: _View, grey: _Grey) -> tuple[_Points, _Points]:
