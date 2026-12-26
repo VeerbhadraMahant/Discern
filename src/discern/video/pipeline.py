@@ -3,13 +3,13 @@ track, re-identify, adjudicate). Detection is supplied by the caller as a callab
 
 import logging
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from discern.agent.nodes.adjudicate_track import adjudicate_track
 from discern.agent.nodes.restorer_select import NONE
 from discern.agent.sair import plan_image
-from discern.agent.schemas import ShotPlan
+from discern.agent.schemas import SceneProfile, ShotPlan
 from discern.config.settings import Settings, load_settings
 from discern.models.roles import VLM, Detection, Embedder, Image, Restorer
 from discern.trace import TraceCollector
@@ -17,6 +17,7 @@ from discern.video.io import decode_limit, iter_sampled_frames, probe, validate
 from discern.video.shots import detect_shots
 from discern.video.tracks import TrackBuilder, merge_tracks
 from discern.video.types import SampledFrame, Shot, Track, VideoError, VideoInfo
+from discern.vision.dehaze import clear_view
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,21 @@ def _window_index(t: float, windows: Windows) -> int | None:
     return next((i for i, (start, end) in enumerate(windows) if start <= t <= end), None)
 
 
+def profile_from_plan(plan: ShotPlan) -> SceneProfile:
+    """Rebuild the perceived profile from the key recorded in the plan's first decision."""
+    scene, illum, vis, scale, density = plan.decisions[0].split(": ", 1)[1].split("|")
+    return SceneProfile.model_validate(
+        {
+            "scene_label": scene,
+            "illumination": illum,
+            "visibility": vis,
+            "object_scale": scale,
+            "object_density": density,
+            "confidence": 1.0,
+        }
+    )
+
+
 @dataclass
 class VideoIngest:
     path: Path
@@ -41,6 +57,8 @@ class VideoIngest:
     shots: list[Shot]
     plans: dict[int, ShotPlan]  # shot id -> cached SAIR plan
     restorers: Mapping[str, Restorer]
+    # shot id -> (keyframe, the cleaned picture to show, None when nothing was cleaned)
+    previews: dict[int, tuple[Image, Image | None]] = field(default_factory=dict)
 
     def shot_at(self, t: float) -> Shot:
         eligible = [s for s in self.shots if s.t_start <= t + 1e-6]
@@ -78,7 +96,8 @@ def ingest_video(
     restorers: Mapping[str, Restorer],
     settings: Settings | None = None,
 ) -> VideoIngest:
-    """Probe and validate, split into shots, and plan SAIR once per shot on its keyframe.
+    """Probe and validate, split into shots, and plan SAIR once per shot on its keyframe. An
+    image is a clip of one frame.
 
     Super-resolution is never applied to video, so it is not decided either.
     """
@@ -100,26 +119,29 @@ def ingest_video(
             settings.thresholds.video,
         )
         if not shots:
-            raise VideoError(f"{path.name} has no decodable frames")
+            raise VideoError("this video has no frames that could be decoded")
         wanted = {s.keyframe_index: s.id for s in shots}
-        keyframes: dict[int, Image] = {}
-        for frame in iter_sampled_frames(
-            path, profile.sample_fps, profile.max_long_side_px, decode_limit(settings)
-        ):
-            if frame.index in wanted:
-                keyframes[wanted[frame.index]] = frame.image
-                if len(keyframes) == len(wanted):
-                    break
-        plans = {
-            shot.id: plan_image(
-                vlm, trace, keyframes[shot.id], restorers, settings, super_resolution=False
-            )[0]
-            for shot in shots
+        keyframes = {
+            wanted[frame.index]: frame.image
+            for frame in iter_sampled_frames(
+                path, profile.sample_fps, profile.max_long_side_px, only=wanted
+            )
         }
+        plans: dict[int, ShotPlan] = {}
+        previews: dict[int, tuple[Image, Image | None]] = {}
+        for shot in shots:
+            key = keyframes[shot.id]
+            plan, chosen = plan_image(
+                vlm, trace, key, restorers, settings, super_resolution=False
+            )
+            shown = chosen if plan.use_restored else None
+            if profile_from_plan(plan).scene_label == "fog":
+                shown = clear_view(key)  # for display only; detection uses the plan's choice
+            plans[shot.id], previews[shot.id] = plan, (key, shown)
         span.decision = f"{len(shots)} shots; restorers: " + ", ".join(
             f"{s.id}={plans[s.id].restorer if plans[s.id].use_restored else NONE}" for s in shots
         )
-    return VideoIngest(path, info, settings, shots, plans, restorers)
+    return VideoIngest(path, info, settings, shots, plans, restorers, previews)
 
 
 def track_video(
