@@ -6,7 +6,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-import numpy as np
 import pytest
 from PIL import Image as PILImage
 
@@ -38,11 +37,6 @@ SETTINGS = load_settings("local_lite")
 CART = Detection(box=Box(200, 20, 240, 60), label="handcart", score=0.9, detector="d")
 
 
-class TextColourEmbedder(ColourEmbedder):
-    def embed_text(self, texts: Any) -> Any:
-        return np.ones((len(texts), 3), dtype=np.float32)
-
-
 def make_loader(vlm: FakeVLM, helmet: bool = True) -> Any:
     """The road detector sees the synthetic motorcycle and rider; the others see a handcart."""
 
@@ -50,7 +44,7 @@ def make_loader(vlm: FakeVLM, helmet: bool = True) -> Any:
         if entry.role == "agent_vlm":
             return vlm
         if entry.role == "embedder":
-            return TextColourEmbedder()
+            return ColourEmbedder()
         if entry.role == "detector_road":
             return RoadDetector()
         if entry.role == "helmet_classifier":
