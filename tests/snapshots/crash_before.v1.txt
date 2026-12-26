@@ -1,0 +1,3 @@
+This is one picture from road footage. Decide whether it shows what a crash leaves behind: a vehicle that is badly damaged, overturned or lying on its side, or a person lying on the road.
+Not a sign of a crash: vehicles that park, queue, turn or overlap in the picture; a person who stands, walks or rides; a windscreen wiper, rain or glare.
+First say in at most 25 words what is damaged or lying on the road, if anything, then decide.

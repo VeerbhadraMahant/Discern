@@ -76,6 +76,11 @@ class CrashCheck(BaseModel):
     )
 
 
+class WreckCheck(BaseModel):
+    what_is_seen: str = ""  # said before deciding
+    crashed: bool = False  # so a flag stays when the model gave no usable answer
+
+
 class ShotCaption(BaseModel):
     caption: str = Field(min_length=1)
 

@@ -15,4 +15,4 @@ If the command is missing: `uv tool install graphifyy`. `callers` checks itself 
 
 ## Keep it current
 
-After you change code, run `graphify update .` (seconds, no model) and commit `graphify-out/` with the change. It does not re-read Markdown or prompts; `/graphify . --update` does, and costs tokens. If `graphify-out/` conflicts in a merge, keep either side and run `graphify update .` again.
+After you change code, run `graphify update .` (seconds, no model) and commit `graphify-out/` with the change. It can add back library names such as `Image` that have no file: ignore them. It does not re-read Markdown or prompts; `/graphify . --update` does, and costs tokens. If `graphify-out/` conflicts in a merge, keep either side and run `graphify update .` again.

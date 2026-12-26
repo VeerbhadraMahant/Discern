@@ -18,7 +18,7 @@ const CLIPS = "seven real clips, 6.3 minutes, labelled by an AI agent";
 export const RESULTS: MeasuredResult[] = [
   { what: "Finding road users, clear day", value: "0.71", metric: "F1 score, where 1 is perfect", data: "100 BDD100K photos; 0.71 in rain and 0.60 at night, 100 photos each" },
   { what: "Bare heads found", value: "0.53", metric: "share of bare heads found; 0.94 of those reported were right", data: "198 held-out pictures, riders 100 pixels tall" },
-  { what: "Collisions", value: "4 of 5", metric: "labelled collisions fall inside a flag, one of them only because it came 2 seconds after another; 2 of the 5 flags showed an earlier crash", data: CLIPS },
+  { what: "Collisions", value: "4 of 5", metric: "labelled collisions fall inside a flag, one of them only because it came 2 seconds after another; all 3 flags were right", data: CLIPS },
   { what: "Near misses", value: "0 of 1", metric: "labelled near misses found; all 4 flags were wrong", data: CLIPS },
   { what: "Person on the road", value: "2 of 7", metric: "labelled moments found; all 13 flags were right, 12 of them at one junction", data: CLIPS },
 ];

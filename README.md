@@ -148,11 +148,11 @@ never judged.
 **Real clips.** Seven clips from Wikimedia Commons, 6.3 minutes in all: four from moving vehicles and three from
 fixed cameras. An AI agent labelled them by reading frames, not a person. The labels are in
 `tests/fixtures/road_labels/`. All seven, and the six windows cut from them, were run with the `local_lite` profile on
-26 December 2026 (commit `c2181c6`). Flags are scored on the seven whole clips only:
+26 December 2026 (commit `00eb986`). Flags are scored on the seven whole clips only:
 
 | Check | Labelled moments found | Flags that were right |
 |-|-|-|
-| Possible collision | 4 of 5 | 3 of 5 |
+| Possible collision | 4 of 5 | 3 of 3 |
 | Near miss | 0 of 1 | 0 of 4 |
 | No helmet | 1 of 4 bare-headed riders | 0 of 1 |
 | Person on the road | 2 of 7 | 13 of 13, 12 of them at one junction where people are on the road all the time |
@@ -161,16 +161,23 @@ fixed cameras. An AI agent labelled them by reading frames, not a person. The la
 "Flags that were right" counts only clips where every moment of that kind is labelled. That is why the helmet flag
 that found the labelled rider is not in it.
 
-All five collision flags came from the vision model; the measurements alone found none, as in the first complete run.
+All three collision flags came from the vision model; the measurements alone found none, as in the first complete run.
 A collision counts as found when a flag overlaps it in time. One of the four counts only for that reason: it came about
 2 seconds after another crash, and the model did not see it. The other checks score as they did in the first run.
+
+Until this run two of five collision flags were false: both showed what an earlier crash in the same clip had left
+behind. The first picture of a reported hit is now also judged alone, and a wreck in it drops the flag. On pictures
+from other sources the model saw the crash in 45 of 56 accident pictures, some of which show no clear wreck, and
+wrongly saw one in 1 of 60 ordinary traffic photos. Four more accident pictures are left out, because they had been
+seen before the question was written; no script in this repository repeats this small test yet. The fix was made because of these clips, so 3 of 3 is not proof
+that such flags are gone. It can also hide a real crash: a second one while a wreck is in view, or one the model only
+notices after the contact.
+
 **The limits of the checks and the question put to the model were set while looking at these same clips, so expect less
 on new footage.**
 
 What went wrong, from the frames and the recorded decisions:
 
-- *Both false collisions* show what an earlier crash in the same clip left behind: damaged cars in one, a fallen
-  scooter in the other. The model reported it as a new crash.
 - *The missed collision* is a van rolling into a parked car, too slowly for the near-miss limits. The model described
   a pedestrian in front instead.
 - *Three of the false near misses* are cars driving past behind standing cattle: from a low camera the rule takes them
@@ -205,7 +212,7 @@ What went wrong, from the frames and the recorded decisions:
 - **Helmets:** a dark helmet seen from behind can look like hair, so every helmet flag is for review.
 - **Counts in dense traffic are too high,** and far-away people and motorcycles are missed.
 - **Every check needs road users that are large and visible enough.** The report says when they were not.
-- **Speed:** about 7 seconds of work for each second of video on an RTX 4060 laptop, plus loading the models.
+- **Speed:** about 7.5 seconds of work for each second of video on an RTX 4060 laptop, plus loading the models.
 - **The free online analyser is small.** It takes clips up to 30 seconds: a 15-second clip needs about 40 seconds
   of GPU time, and a visitor without a Hugging Face login gets 2 minutes and only a few runs a day. Questions
   about the safety checks need no GPU unless they name a time, other questions do.

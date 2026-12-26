@@ -1,13 +1,16 @@
 """The crash question of the vision model: which frames it is asked about, and what follows."""
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image as PILImage
 
 from discern.agent.llm_io import load_prompt
 from discern.models.fakes import FakeVLM
+from discern.models.roles import Image
 from discern.road.crash import CrashWatch, watch_for_crashes, with_crashes
 from discern.road.schemas import Check, SafetyEvent
 from discern.trace import TraceCollector
@@ -22,6 +25,13 @@ def says(hit_frame: int | None = None) -> str:
     return json.dumps(
         {"what_happens": "two cars", "hit": hit_frame is not None, "hit_frame": hit_frame}
     )
+
+
+def before(crashed: bool) -> str:
+    return json.dumps({"what_is_seen": "a car on its side", "crashed": crashed})
+
+
+CLEAN, WRECK = before(False), before(True)
 
 
 def ingest(path: Path) -> VideoIngest:
@@ -40,7 +50,7 @@ def watch(source: VideoIngest, *replies: str) -> CrashWatch:
     return watch_for_crashes(source, FakeVLM(replies), TraceCollector())
 
 
-@pytest.mark.parametrize("name", ["crash_check", "crash_confirm"])
+@pytest.mark.parametrize("name", ["crash_check", "crash_confirm", "crash_before"])
 def test_prompt_matches_golden_snapshot(name: str) -> None:
     text = load_prompt(name, 1).render(n=6, seconds="2.0", claim="a car hits a bus")
     assert text == (SNAPSHOTS / f"{name}.v1.txt").read_text(encoding="utf-8")
@@ -48,13 +58,13 @@ def test_prompt_matches_golden_snapshot(name: str) -> None:
 
 def test_every_moment_is_asked_about_and_the_frame_gives_the_time(clip: VideoIngest) -> None:
     done: list[float] = []
-    vlm = FakeVLM([says(), says(), says(), says(4), says(3)])
+    vlm = FakeVLM([says(), says(), says(), says(4), says(3), CLEAN])
     seen = watch_for_crashes(clip, vlm, TraceCollector(), done.append)
     assert (seen.asked, seen.unanswered, done) == (4, 0, [0.25, 0.5, 0.75, 1.0])
     ((start, end, at),) = seen.hits
     assert (start, end, at) == pytest.approx((2.0, 4.0, 3.2), abs=0.05)
     assert "6 numbered frames show 2.0 seconds" in vlm.prompts[0]
-    assert 'reported: "two cars"' in vlm.prompts[-1]
+    assert 'reported: "two cars"' in vlm.prompts[-2]
 
 
 @pytest.mark.parametrize("second", [says(), says(1)])
@@ -64,7 +74,8 @@ def test_a_hit_the_second_look_does_not_see_is_dropped(clip: VideoIngest, second
 
 
 def test_neighbouring_hits_are_one_situation_dated_by_the_first(clip: VideoIngest) -> None:
-    ((start, end, at),) = watch(clip, says(5), says(4), says(), says(2), says(3), says()).hits
+    replies = [says(5), says(4), CLEAN, says(), says(2), says(3), CLEAN, says()]
+    ((start, end, at),) = watch(clip, *replies).hits
     assert (start, end, at) == pytest.approx((0.0, 3.6, 1.6), abs=0.05)
 
 
@@ -72,8 +83,36 @@ def test_a_wreck_that_is_there_from_the_first_frame_is_not_a_new_crash(clip: Vid
     assert watch(clip, says(1), says(1), says(1), says(1)).hits == []
 
 
+def test_a_crash_that_happened_before_the_window_is_not_a_new_one(clip: VideoIngest) -> None:
+    """The model can date an old wreck to a later frame, so the first picture is judged alone."""
+    seen = watch(clip, says(4), says(3), WRECK, says(), says(), says())
+    assert (seen.hits, seen.asked, seen.unanswered) == ([], 4, 0)
+
+
+def test_the_picture_judged_alone_is_the_first_one_without_a_number(clip: VideoIngest) -> None:
+    shown: list[Sequence[Image]] = []
+
+    class Watcher(FakeVLM):
+        def generate(self, prompt: str, images: Sequence[Image] = ()) -> str:
+            shown.append(images)
+            return super().generate(prompt, images)
+
+    replies = [says(4), says(3), CLEAN, says(), says(), says()]
+    watch_for_crashes(clip, Watcher(replies), TraceCollector())
+    window, (alone,) = shown[0], shown[2]
+    changed = [int(np.any(alone != picture, axis=-1).sum()) for picture in window]
+    ys, xs = np.nonzero(np.any(alone != window[0], axis=-1))
+    assert 0 < changed[0] < min(changed[1:])  # only the number, which is in the top left corner
+    assert ys.max() < 40 and xs.max() < 40
+
+
+def test_a_hit_stays_when_the_first_picture_could_not_be_judged(clip: VideoIngest) -> None:
+    seen = watch(clip, says(4), says(3), "no idea", "no idea", says(), says(), says())
+    assert (len(seen.hits), seen.unanswered) == (1, 0)
+
+
 def test_a_frame_number_the_model_made_up_stays_inside_the_window(clip: VideoIngest) -> None:
-    ((_, end, at),) = watch(clip, says(99), says(3), says(), says(), says()).hits
+    ((_, end, at),) = watch(clip, says(99), says(3), CLEAN, says(), says(), says()).hits
     assert at == end
 
 
@@ -83,8 +122,8 @@ def test_a_frame_number_the_model_made_up_stays_inside_the_window(clip: VideoIng
 def test_a_hit_without_frame_or_description_still_counts(
     clip: VideoIngest, incomplete: str
 ) -> None:
-    first = watch(clip, incomplete, says(3), says(), says(), says())
-    second = watch(clip, says(3), incomplete, says(), says(), says())
+    first = watch(clip, incomplete, says(3), CLEAN, says(), says(), says())
+    second = watch(clip, says(3), incomplete, CLEAN, says(), says(), says())
     assert [(len(seen.hits), seen.unanswered) for seen in (first, second)] == [(1, 0), (1, 0)]
 
 

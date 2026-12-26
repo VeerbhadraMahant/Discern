@@ -96,7 +96,7 @@ registration.
 | DarkFace | Yuan et al., UG2+ Challenge Dark Face dataset (low-light faces) | HF dataset `hieupth/dark_face` | Extreme low light |
 | COCO val2017 | Lin et al. *Microsoft COCO: Common objects in context.* ECCV 2014 (arXiv 1405.0312) | Official annotations | Clean reference |
 | Helmet data | `cute-face/bike-helmet-dataset`, CC BY 4.0 | Hugging Face, labelled parts only | Training and testing the helmet model |
-| Accident data | `justjuu/traffic-accident-cctv-object-detection`, CC0 | Hugging Face | One experiment, not used in the product |
+| Accident data | `justjuu/traffic-accident-cctv-object-detection`, CC0 | Hugging Face | Testing the question that spots an earlier crash, and one older experiment. Not used in the product |
 
 BDD100K and HazyDet are for research or non-commercial use.
 
