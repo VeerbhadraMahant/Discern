@@ -453,8 +453,9 @@ def braking(v: float, start: float, at: float, stop: float) -> Callable[[float],
 def test_dashcam_person_stepping_out_ahead_is_a_near_miss_with_the_camera_vehicle() -> None:
     # 12 m/s, braking at 8 m/s2, one and a half metres short of the person
     away = braking(12, 22.5, at=1.0, stop=1.5)
-    events = contacts(run([ahead(3, "person", lambda t: 0.2, away)], camera=MOVING)[0])
-    assert kinds(events) == ["near_miss"]
+    everything, _ = run([ahead(3, "person", lambda t: 0.2, away)], camera=MOVING)
+    events = contacts(everything)
+    assert kinds(events) == ["near_miss"] and len(on_road(everything)) == 1
     assert events[0].track_ids == [3]
     assert "camera vehicle" in events[0].reason and "person 3" in events[0].reason
 

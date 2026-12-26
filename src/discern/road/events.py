@@ -72,6 +72,7 @@ def run_checks(
     }
     ridden = [(r, usable[r.vehicle_track]) for r in riders if r.vehicle_track in usable]
     paths = build_paths(list(usable.values()), camera, frame_size)
+    fixed = camera.kind == "fixed"
     # people on a vehicle move with it: the vehicle stands for them
     rider_ids = {i for r in riders for i in r.person_tracks}
     aboard, hidden = _covered(paths)
@@ -79,17 +80,18 @@ def run_checks(
     walkers = [
         (p, ~aboard[p.id] & ~hidden[p.id])
         for p in everyone
-        if p.label == "person" and np.median(p.speed) < RUNNING_SPEED
+        # from a moving camera even a standing person seems to move
+        if p.label == "person" and not (fixed and np.median(p.speed) >= RUNNING_SPEED)
     ]
-    contacts = pair_events(everyone, camera.kind == "moving", thresholds)
-    if camera.kind == "moving":
+    contacts = pair_events(everyone, not fixed, thresholds)
+    if not fixed:
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
     contacts = one_per_situation(contacts)
-    fixed = camera.kind == "fixed"
     road = RoadMap(paths, hidden, frame_size, thresholds.moving_speed) if fixed else None
+    caveat = "" if fixed else "Between other road users this is less certain from a moving camera."
     found: list[Found] = [
         *(
-            ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True))
+            ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True, reason=caveat))
             for kind in CONTACT_KINDS
         ),
         _no_helmet(ridden, thresholds),
@@ -120,7 +122,7 @@ def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Foun
             t_start=v.t_start,
             t_end=v.t_end,
             t_peak=min(max(r.t_best, v.t_start), v.t_end),
-            track_ids=[v.id],
+            track_ids=[v.id, *r.person_tracks],
             measurements={"bare_heads": r.bare_heads, "people": r.riders, "score": r.helmet_score},
             reason=f"{r.bare_heads} of {r.riders} {'people' if r.riders > 1 else 'person'} on "
             f"{name(v.id, v.label)} appeared to wear no helmet.",
