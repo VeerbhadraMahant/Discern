@@ -41,7 +41,7 @@ serve:
     analyse_per_second: 2.0    # added for every second of clip
     ask: 120
 road:                          # road safety analysis (docs/road-safety.md); design choices, tuned on data/road
-  detection_score: 0.15        # road-user detector operating point: best pooled F1 (0.656) on the 150-image BDD100K tuning split, YOLO26m at 960 px, 2026-12-26
+  detection_score: 0.15        # road-user detector operating point: best pooled F1 (0.658) on the 150-image BDD100K tuning split, YOLO26m at 960 px, 2026-12-26
   min_track_seconds: 0.5       # shorter tracks are flicker: not counted and never raise an event
   moving_camera_shift: 0.03    # background shift per second (fraction of frame width) above which the camera is moving
   moving_speed: 0.5            # own lengths per second above which a road user is moving
