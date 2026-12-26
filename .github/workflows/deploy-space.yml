@@ -1,18 +1,18 @@
 name: deploy-space
 
-# Deploys the Hugging Face Space bundle (system-design 9.5). Runs ONLY on release tags (v*), never
+# Deploys the Hugging Face Space bundle. Runs ONLY on release tags (v*), never
 # on branches or pull requests. Before first use the repository owner must:
 #   1. create the Space on Hugging Face (SDK: Gradio, hardware: ZeroGPU),
 #   2. add the repository secret HF_TOKEN (a write token for that Space),
 #   3. add the repository variable HF_SPACE (for example your-name/discern).
-# Nothing in this repository creates the Space or sets the secret.
+# The helmet weight is not in git, so this bundle lacks it. An upload never deletes files, so the copy
+# from a local `scripts/build_space_bundle.py` upload stays on the Space.
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   deploy:
