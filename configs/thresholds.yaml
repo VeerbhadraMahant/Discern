@@ -55,6 +55,6 @@ road:                          # road safety analysis (docs/road-safety.md); des
   wrong_way_min_flow_tracks: 4 # other vehicles needed to know the direction of a stretch of road
   stopped_seconds: 8.0         # time without movement in a moving lane before a vehicle is flagged
   max_riders: 2                # more people than this on a two-wheeler is overloading
-  rider_min_height_px: 40      # smaller riders are never judged for helmets
-  helmet_score: 0.5            # head classifier score needed for a verdict
+  rider_min_height_px: 60      # smaller riders are never judged for helmets: at 40 px too many are wrong
+  helmet_score: 0.6            # head classifier score needed for a verdict (scripts/train_helmet.py, val split)
   review_margin: 0.25          # relative margin past a threshold below which an event is "review"
