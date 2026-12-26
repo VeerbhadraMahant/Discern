@@ -1,0 +1,10 @@
+{
+  "name": "a40", "clip": "a40", "t0": 0.0, "t1": 24.57, "width": 1280, "height": 720,
+  "camera": "fixed", "lighting": "daylight, bright sun", "weather": "clear",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [],
+  "no_event": [[0.0, 24.5]],
+  "riders": [],
+  "notes": "Motorway seen from a bridge. Free-flowing traffic for the whole clip; the far end of the left carriageway is dense but moves. No two-wheelers and no pedestrians."
+}

@@ -1,0 +1,16 @@
+{
+  "name": "troopers", "clip": "troopers", "t0": 0.0, "t1": 74.41, "width": 1920, "height": 1080,
+  "camera": "moving", "lighting": "daylight, faded old video", "weather": "clear",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 17.3, "t_end": 23.1, "users": ["person"], "strength": "arguable", "notes": "An officer walks between the two police cars and stands on the hard shoulder, not in a lane."},
+    {"kind": "possible_collision", "t_start": 22.7, "t_end": 23.8, "users": ["car", "car"], "strength": "clear", "notes": "A white estate car comes in from the left at speed and hits the stopped police car at about 22.8 s; both are thrown forward."},
+    {"kind": "near_miss", "t_start": 22.5, "t_end": 23.5, "users": ["car", "person"], "strength": "arguable", "notes": "The officer beside the police car is missed or brushed; the view is blocked by debris."},
+    {"kind": "person_on_road", "t_start": 63.4, "t_end": 66.8, "users": ["person"], "strength": "clear", "notes": "A person walks from the live lane across to the wrecks."},
+    {"kind": "person_on_road", "t_start": 66.8, "t_end": 74.4, "users": ["person", "person"], "strength": "arguable", "notes": "People at the wrecks on the hard shoulder, mostly hidden."}
+  ],
+  "no_event": [[0.0, 17.0], [24.5, 63.0]],
+  "riders": [],
+  "notes": "Police dashcam, old video inside a frame with blurred side bars and two fixed logos. The camera car drives until about 9 s and then stands on the hard shoulder behind another police car, so most of the clip looks like a fixed camera; labelled moving because it is a vehicle camera that moves first. Closing in on the parked police car from 4 to 9 s is a controlled stop. The wrecks stand still from 24 s to the end."
+}

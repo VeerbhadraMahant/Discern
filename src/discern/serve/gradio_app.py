@@ -190,7 +190,6 @@ def build_app(engine: Engine) -> gr.Blocks:
             with gr.Tab("About"):
                 refresh_about = gr.Button("Refresh")
                 about = gr.Markdown(engine.about_markdown())
-                monitor = gr.Markdown(engine.monitoring_markdown())
 
         # ---- handlers ----------------------------------------------------------------------
 
@@ -358,10 +357,7 @@ def build_app(engine: Engine) -> gr.Blocks:
             fb_status,
         )
 
-        def on_about() -> tuple[str, str]:
-            return engine.about_markdown(), engine.monitoring_markdown()
-
-        refresh_about.click(on_about, None, [about, monitor])
+        refresh_about.click(engine.about_markdown, None, about)
         timer = gr.Timer(s.cleanup_interval_seconds)
         timer.tick(engine.cleanup)
         _register_api(DiscernApi(engine))

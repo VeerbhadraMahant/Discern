@@ -41,7 +41,6 @@ def profile_json(label: str) -> str:
 LOWLIGHT = '{"restorer": "lowlight", "rationale": "dark"}'
 RESTORED = '{"choice": "restored", "rationale": "clearer"}'
 ORIGINAL = '{"choice": "original", "rationale": "no gain"}'
-SR_OFF = '{"factor": "off", "rationale": "ok"}'
 ACCEPT = '{"accept": true, "label": "car", "rationale": "a car"}'
 REJECT = '{"accept": false, "label": null, "rationale": "background"}'
 
@@ -71,8 +70,8 @@ class Detect:
 def vlm_script(
     image_choice: str = RESTORED, verdicts: tuple[str, ...] = (ACCEPT, ACCEPT)
 ) -> FakeVLM:
-    plan_dark = [profile_json("low_light"), LOWLIGHT, image_choice, SR_OFF]
-    plan_bright = [profile_json("normal"), SR_OFF]
+    plan_dark = [profile_json("low_light"), LOWLIGHT, image_choice]
+    plan_bright = [profile_json("normal")]
     return FakeVLM([*plan_dark, *plan_bright, *verdicts])
 
 
@@ -87,7 +86,9 @@ def test_ingest_plans_once_per_shot_and_caches_the_plan(clip: Path) -> None:
     assert ingest.shots[1].t_start == pytest.approx(3.0, abs=0.2)
     assert ingest.plans[0].restorer == "lowlight" and ingest.plans[0].use_restored
     assert ingest.plans[1].restorer == "none" and not ingest.plans[1].use_restored
-    assert len(vlm.prompts) == 6  # 4 + 2 plan calls for the whole clip, not per frame
+    assert len(vlm.prompts) == 4  # 3 + 1 plan calls for the whole clip, not per frame
+    assert all(p.sr_factor is None for p in ingest.plans.values())
+    assert not any(e.node == "sr_select" for e in trace.events)  # never applied to video
     assert any(e.node == "video_ingest" for e in trace.events)
 
 
@@ -186,7 +187,7 @@ def test_variable_frame_rate_clip_with_a_start_offset_round_trips_ingest_track_a
     frames = [frame_with_box((10 + 3 * i, 30, 34 + 3 * i, 62), bg=bg) for i in range(40)]
     clip = write_clip(tmp_path / "vfr.mp4", frames, fps=10, times_ms=times)
     trace = TraceCollector()
-    vlm = FakeVLM([profile_json("normal"), SR_OFF, ACCEPT])
+    vlm = FakeVLM([profile_json("normal"), ACCEPT])
     ingest = ingest_video(clip, vlm, trace, {}, settings=settings_for())
     (track,) = track_video(ingest, Detect(), ColourEmbedder(), vlm, trace, ["car"])
 

@@ -67,7 +67,7 @@ def noise_estimate(image: Image) -> float:
 
 
 def profile_from_stats(image: Image) -> SceneProfile:
-    """Heuristic scene profile. Rain and underwater are not detectable from these statistics;
+    """Heuristic scene profile. Rain is not detectable from these statistics;
     object scale and density are unknown and reported as mixed and moderate."""
     lum = mean_luminance(image)
     con = contrast(image)

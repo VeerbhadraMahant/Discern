@@ -54,15 +54,6 @@ owlv2-base:
   speed_class: fast
   adapter: discern.models.adapters.owlv2.Owlv2Adapter
   vram_gb: 1.2
-rex-omni:
-  # IDEA License 1.0: non-commercial research use only. Optional; hosted_full only.
-  role: detector_dense
-  model_id: IDEA-Research/Rex-Omni
-  revision: 0e5693d24657f6c0e091008dd6809bb1bd28988c
-  license: IDEA-License-1.0 (non-commercial research)
-  speed_class: slow
-  adapter: discern.models.adapters.rex_omni.RexOmniAdapter
-  vram_gb: 9.0
 siglip2-base:
   role: embedder
   model_id: google/siglip2-base-patch16-224
@@ -71,15 +62,6 @@ siglip2-base:
   speed_class: fast
   adapter: discern.models.adapters.siglip2.Siglip2Adapter
   vram_gb: 1.8
-ridcp:
-  # CC BY-NC 4.0: non-commercial only. Free public demo is non-commercial; keep attribution.
-  role: restorer_dehaze
-  model_id: github:RQ-Wu/RIDCP_dehazing
-  revision: 23c9b046fdd3c2a70df342d105dea07769c441e2
-  license: CC-BY-NC-4.0
-  speed_class: fast
-  adapter: discern.models.adapters.ridcp.RidcpAdapter
-  vram_gb: 1.5
 mprnet-derain:
   # Academic Public License: non-commercial only, same-license on distribution.
   role: restorer_derain
@@ -97,15 +79,6 @@ swinir-denoise:
   speed_class: fast
   adapter: discern.models.adapters.swinir.SwinirAdapter
   vram_gb: 2.2
-llflow-lowlight:
-  # CC BY-NC-SA 4.0, academic research use only. Not planned for the public Space.
-  role: restorer_lowlight
-  model_id: github:wyf0912/LLFlow
-  revision: 115da161a96de868d67494a32db848e31f85bbc1
-  license: CC-BY-NC-SA-4.0 (academic research only)
-  speed_class: slow
-  adapter: discern.models.adapters.llflow.LlflowAdapter
-  vram_gb: 0.7
 zero-dce-pp:
   # CC BY-NC 4.0 (academic research purpose). Lightweight low-light option for video.
   role: restorer_lowlight
@@ -124,28 +97,28 @@ real-esrgan-x4plus:
   adapter: discern.models.adapters.real_esrgan.RealEsrganAdapter
   vram_gb: 0.9
 classical-dehaze:
-  # Dark channel prior from legacy/v0/restoration.py. No weights; always available.
+  # Dark channel prior (discern.vision.restoration). No weights; always available.
   role: restorer_dehaze
-  model_id: legacy/v0/restoration.py:dehaze
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:dehaze
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalDehazeAdapter
   vram_gb: 0.0
 classical-lowlight:
-  # CLAHE plus gamma from legacy/v0/restoration.py.
+  # CLAHE plus gamma (discern.vision.restoration).
   role: restorer_lowlight
-  model_id: legacy/v0/restoration.py:low_light_enhancement
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:low_light_enhancement
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalLowLightAdapter
   vram_gb: 0.0
 classical-denoise:
-  # Non-local means from legacy/v0/restoration.py.
+  # Non-local means (discern.vision.restoration).
   role: restorer_denoise
-  model_id: legacy/v0/restoration.py:denoise
-  revision: legacy-v0@b936eab
+  model_id: src/discern/vision/restoration.py:denoise
+  revision: discern@b936eab
   license: Project license (same as Discern)
   speed_class: fast
   adapter: discern.models.adapters.classical.ClassicalDenoiseAdapter

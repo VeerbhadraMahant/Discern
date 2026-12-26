@@ -1,0 +1,28 @@
+{
+  "name": "cuttack", "clip": "cuttack", "t0": 0.0, "t1": 134.72, "width": 1080, "height": 606,
+  "camera": "fixed", "lighting": "daylight, low sun, large dark shadow on the left", "weather": "clear, hazy",
+  "counts": {}, "counts_notes": "",
+  "complete_kinds": ["possible_collision", "person_on_road", "stopped_vehicle"],
+  "events": [
+    {"kind": "person_on_road", "t_start": 0.0, "t_end": 134.7, "users": ["person"], "strength": "clear", "notes": "Pedestrians cross and stand on the carriageway all the time, among them officers directing traffic. One label for the whole clip."},
+    {"kind": "no_helmet", "t_start": 0.0, "t_end": 134.7, "users": ["motorcycle"], "strength": "arguable", "notes": "Many riders appear bareheaded, but heads are only about 8 to 12 px. See riders for the few that can be judged."},
+    {"kind": "near_miss", "t_start": 0.0, "t_end": 134.7, "users": ["person", "motorcycle", "car"], "strength": "arguable", "notes": "Dense mixed traffic with constant close passes at low speed. No single moment stands out as dangerous."},
+    {"kind": "stopped_vehicle", "t_start": 84.0, "t_end": 134.7, "users": ["bus"], "strength": "arguable", "notes": "A yellow bus stands at the far side of the junction near (760, 385) while other traffic passes it. It may be loading or waiting."}
+  ],
+  "no_event": [[0.0, 134.7]],
+  "riders": [
+    {"t": 1.2, "box": [632, 543, 690, 597], "people": 1, "helmets": ["no"], "notes": "Dark hair, fairly sure."},
+    {"t": 6.0, "box": [559, 532, 608, 591], "people": 1, "helmets": ["yes"], "notes": "White helmet."},
+    {"t": 8.7, "box": [577, 550, 630, 606], "people": 1, "helmets": ["yes"], "notes": "Black glossy helmet."},
+    {"t": 9.0, "box": [535, 538, 583, 594], "people": 1, "helmets": ["yes"], "notes": "Same rider as at 8.7 s."},
+    {"t": 97.6, "box": [767, 523, 815, 576], "people": 1, "helmets": ["no"], "notes": "Dark hair, fairly sure."},
+    {"t": 103.7, "box": [639, 501, 687, 549], "people": 1, "helmets": ["unknown"], "notes": ""},
+    {"t": 104.0, "box": [513, 549, 551, 602], "people": 2, "helmets": ["unknown", "unknown"], "notes": "Two people close together."},
+    {"t": 105.9, "box": [982, 404, 1016, 435], "people": 1, "helmets": ["unknown"], "notes": "Small, far side."},
+    {"t": 118.0, "box": [715, 519, 759, 569], "people": null, "helmets": ["unknown"], "notes": "One or two people."},
+    {"t": 118.0, "box": [792, 505, 846, 560], "people": 1, "helmets": ["unknown"], "notes": ""},
+    {"t": 118.6, "box": [624, 544, 676, 600], "people": 1, "helmets": ["unknown"], "notes": ""},
+    {"t": 119.2, "box": [612, 558, 668, 606], "people": 1, "helmets": ["yes"], "notes": "Blue helmet."}
+  ],
+  "notes": "Very busy junction seen from a roof. Watched at 2 fps: no collision seen. The foreground lane is a queue at the signal from 0 to about 92 s, which is ordinary; flagging those vehicles as stopped is a false alarm. near_miss, wrong_way, no_helmet and overloaded_two_wheeler could not be labelled completely at this size."
+}

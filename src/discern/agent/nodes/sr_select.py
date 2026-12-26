@@ -23,7 +23,6 @@ def sr_select(
     image: Image,
     profile: SceneProfile,
     target_long_side: int,
-    experience: str = "",
 ) -> SRChoice:
     height, width = image.shape[:2]
     factor = required_factor(max(height, width), target_long_side)
@@ -36,17 +35,15 @@ def sr_select(
         return off
 
     fallback = SRChoice(factor=factor, rationale="fallback: image below target size")
-    # The v2 prompt makes measured experience the primary evidence; without experience v1 is used.
     choice = structured_call(
         vlm,
-        load_prompt("sr_select", 2 if experience.strip() else 1),
+        load_prompt("sr_select"),
         {
             "profile": profile.model_dump_json(),
             "width": width,
             "height": height,
             "target": target_long_side,
             "factor": factor,
-            "experience": experience,
         },
         SRChoice,
         lambda: fallback,

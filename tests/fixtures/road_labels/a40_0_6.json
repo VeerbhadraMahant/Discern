@@ -1,0 +1,18 @@
+{
+  "name": "a40_0_6", "clip": "a40", "t0": 0.0, "t1": 6.0, "width": 1280, "height": 720,
+  "camera": "fixed", "lighting": "daylight, bright sun", "weather": "clear",
+  "counts": {
+    "person": {"count": 0, "min": 0, "max": 0},
+    "bicycle": {"count": 0, "min": 0, "max": 0},
+    "motorcycle": {"count": 0, "min": 0, "max": 0},
+    "car": {"count": 11, "min": 10, "max": 17},
+    "auto_rickshaw": {"count": 0, "min": 0, "max": 0},
+    "bus": {"count": 0, "min": 0, "max": 0},
+    "truck": {"count": 3, "min": 2, "max": 4},
+    "animal": {"count": 0, "min": 0, "max": 0}
+  },
+  "counts_notes": "Left carriageway (towards the camera): 10 cars, 3 trucks. Right carriageway (away): 1 car, the dark MPV entering at 5.3 s. min leaves out the white car that is cut by the bottom left corner and gone within a second. max adds cars that only reach about 15 to 22 px: 3 more on the left and 3 already far away on the right at 0 s. Tinier cars at the horizon are not counted at all. Truck 3 (white) only reaches about 24 px; a car transporter about 30 px tall at 0 s near (855, 415) is hard to recognise and only in max.",
+  "complete_kinds": ["possible_collision", "near_miss", "no_helmet", "overloaded_two_wheeler", "person_on_road", "wrong_way", "stopped_vehicle"],
+  "events": [], "no_event": [[0.0, 6.0]], "riders": [],
+  "notes": ""
+}
