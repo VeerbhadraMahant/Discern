@@ -2,13 +2,13 @@
 frame: counts, riders and helmets work, and the checks that need motion are returned as not run."""
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 
 from discern.models.roles import Detector, Embedder
 from discern.road.detect import detect_road_users, relabel_auto_rickshaws
 from discern.road.events import run_checks
 from discern.road.motion import CameraMotionEstimator
-from discern.road.riders import View, find_riders, judge_helmets, rider_view
+from discern.road.riders import TWO_WHEELERS, View, find_riders, judge_helmets, rider_view
 from discern.road.schemas import CameraMotion, Check, Rider, SafetyEvent, SafetyReport
 from discern.trace import TraceCollector
 from discern.video.io import NATIVE_SIZE, is_image, iter_sampled_frames
@@ -21,8 +21,9 @@ Progress = Callable[[float, str], None]  # fraction done, what is happening
 VIEWS_PER_RIDER = 7  # clear views judged per two-wheeler
 CLEAR_POOL = 3 * VIEWS_PER_RIDER  # they are spread over this many of the largest views
 STILL_SECONDS = (0.0, 0.25, 0.5, 0.75, 1.0)  # see `_held`
-WORKS_ON_IMAGES = ("no_helmet", "overloaded_two_wheeler")
+RIDER_CHECKS = frozenset({"no_helmet", "overloaded_two_wheeler"})  # they need no motion
 NEEDS_VIDEO = "This check needs a video: one image shows no movement."
+NO_RIDER_MATCHED = "Two-wheelers were seen, but nobody could be made out riding them."
 NO_HELMET_MODEL = "The helmet model is not installed, so helmets could not be checked."
 
 
@@ -74,11 +75,17 @@ def _rider_views(
     return views
 
 
+def _not_run(checks: Sequence[Check], kinds: Collection[str], reason: str) -> list[Check]:
+    return [
+        Check(kind=c.kind, ran=False, reason=reason) if c.kind in kinds else c for c in checks
+    ]
+
+
 def _still_results(
     events: Sequence[SafetyEvent], checks: Sequence[Check]
 ) -> tuple[list[SafetyEvent], list[Check]]:
     """What the checks may say about an image. One view is thin evidence, so always "review"."""
-    kept = [e for e in events if e.kind in WORKS_ON_IMAGES]
+    kept = [e for e in events if e.kind in RIDER_CHECKS]
     return [
         e.model_copy(
             update={
@@ -91,10 +98,7 @@ def _still_results(
             }
         )
         for i, e in enumerate(kept, start=1)
-    ], [
-        c if c.kind in WORKS_ON_IMAGES else Check(kind=c.kind, ran=False, reason=NEEDS_VIDEO)
-        for c in checks
-    ]
+    ], _not_run(checks, {c.kind for c in checks} - RIDER_CHECKS, NEEDS_VIDEO)
 
 
 def _track(
@@ -157,8 +161,9 @@ def analyse(
             seen, riders, camera, (info.width, info.height), info.duration, road
         )
         if helmet_classifier is None and riders:
-            unchecked = Check(kind="no_helmet", ran=False, reason=NO_HELMET_MODEL)
-            checks = [unchecked if c.kind == "no_helmet" else c for c in checks]
+            checks = _not_run(checks, {"no_helmet"}, NO_HELMET_MODEL)
+        if not riders and any(t.label in TWO_WHEELERS for t in seen):
+            checks = _not_run(checks, RIDER_CHECKS, NO_RIDER_MATCHED)
         if image:
             events, checks = _still_results(events, checks)
             riders = [r.model_copy(update={"frames_seen": 1, "t_best": 0.0}) for r in riders]

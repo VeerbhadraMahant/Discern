@@ -107,6 +107,7 @@ class Facts(BaseModel):
     targets: list[str] = Field(default_factory=list)
     count: int | None = None
     kinds: dict[str, int] = Field(default_factory=dict)  # label -> count, when there are several
+    matching: str = ""  # the attribute constraints the tracks had to meet, for example "color red"
     tracks: list[TrackFact] = Field(default_factory=list)
     time_ranges: list[TimeRange] = Field(default_factory=list)
     pairs: list[PairFact] = Field(default_factory=list)

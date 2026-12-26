@@ -204,12 +204,18 @@ def test_a_check_that_ran_and_found_nothing_is_a_plain_no() -> None:
     assert facts.events == [] and text == "No vehicle going the wrong way was flagged."
 
 
+def test_a_quiet_clip_gets_a_short_answer_to_a_general_question() -> None:
+    report = with_check("near_miss", True, CAVEAT, events=[])
+    assert ask(report)[1] == "Nothing was flagged by the checks that ran."
+
+
 def test_a_check_that_did_not_run_is_never_a_no() -> None:
     _, text = ask(with_check("wrong_way", False, SKIPPED), "wrong_way")
     assert text == f"Not checked: vehicles going the wrong way. {SKIPPED}"
     _, text = ask(with_check("near_miss", False, SKIPPED, events=[]))
-    assert "Not checked: near misses." in text and SKIPPED in text
-    assert "near miss" not in text.split("Not checked")[0]
+    assert text == (
+        f"Nothing was flagged by the checks that ran. Not checked: near misses. {SKIPPED}"
+    )
 
 
 def test_a_caveat_of_a_check_that_ran_is_passed_on() -> None:

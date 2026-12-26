@@ -17,6 +17,7 @@ from discern.trace import TraceCollector
 UNGROUNDED_LABEL = "Ungrounded (based on shot captions, not on verified detections):"
 VERIFY_NODE = "answer.verify"
 MAX_LISTED = 5  # tracks or events spelled out in one answer
+MAX_NAMED = 2  # checks without a finding that an answer names one by one
 EVENT_NAMES: dict[EventKind, tuple[str, str]] = {
     "possible_collision": ("possible collision", "possible collisions"),
     "near_miss": ("near miss", "near misses"),
@@ -42,6 +43,7 @@ _TENS = "thirty forty fifty sixty seventy eighty ninety".split()
 _WORDS |= {w: 10 * i for i, w in enumerate(_TENS, start=3)}
 _WORDS |= {"hundred": 100, "none": 0, "both": 2, "couple": 2, "dozen": 12}
 _WORD = re.compile(r"\b(" + "|".join(_WORDS) + r")\b", re.IGNORECASE)
+_NO_ONE = re.compile(r"\bno[ -]one\b", re.IGNORECASE)  # a person, not the number 1
 # a track reference ("track 3", "tracks 1, 2 and 3", "#3") names an id, not a quantity
 _TRACK_REF = re.compile(
     r"(?:\btracks?\s*#?|#)\d+(?:\s*(?:,|and|&)\s*(?:and\s*)?#?\d+(?!\d|\.\d))*", re.IGNORECASE
@@ -89,6 +91,8 @@ def facts_summary(facts: Facts) -> str:
     ]
     if facts.count is not None:
         lines.append(f"Count: {facts.count}")
+    if facts.matching:
+        lines.append(f"Only those with: {facts.matching}")
     if facts.kinds:
         lines.append(f"Of which: {_kinds(facts)}")
     if facts.relation:
@@ -128,10 +132,15 @@ def safety_answer(facts: Facts) -> str:
     if len(found) > MAX_LISTED:
         lines.append("The report lists the rest.")
     clear = [c for c in facts.checks if c.ran and c.kind not in found]
-    if clear:
+    if len(clear) > MAX_NAMED:
+        what = "Nothing else" if found else "Nothing"
+        lines.append(f"{what} was flagged{window} by the checks that ran.")
+    elif clear:
         names = _join([EVENT_NAMES[c.kind][0] for c in clear], "or")
         lines.append(f"No {names} was flagged{window}.")
-    lines += dict.fromkeys(c.reason for c in facts.checks if c.ran and c.reason)
+    # a caveat matters next to its events, or when the question was about that check
+    caveats = [c for c in facts.checks if c.ran and (c.kind in found or len(clear) <= MAX_NAMED)]
+    lines += dict.fromkeys(c.reason for c in caveats if c.reason)
     skipped: dict[str, list[str]] = {}  # reason -> what was not checked
     for check in facts.checks:
         if not check.ran:
@@ -145,6 +154,8 @@ def template_answer(facts: Facts, context: str = "") -> str:
     if facts.query_type == "safety":
         return safety_answer(facts)
     targets = " and ".join(_plural(t, facts.count or 0) for t in facts.targets) or "objects"
+    if facts.matching:
+        targets += f" with {facts.matching}"
     seen = _seen(facts.tracks)
     if facts.query_type == "describe":
         captions = context.replace("\n- ", " ").removeprefix("- ")
@@ -168,7 +179,7 @@ def template_answer(facts: Facts, context: str = "") -> str:
             text += " Counts: " + ", ".join(f"{k} has {v}" for k, v in facts.compared.items()) + "."
         return text + (f" {seen}." if seen else "")
     if not facts.tracks:  # locate, temporal
-        return f"No {targets} was found."
+        return f"No {targets} were found."
     return f"Found {facts.count} {targets}: {seen}."
 
 
@@ -179,6 +190,7 @@ def extract_numbers(text: str) -> tuple[list[float], list[float]]:
     """(times in seconds, plain numbers) found in `text`. Times are clock values like 1:05 and
     values with a unit like 3.2s or 4 seconds; plain numbers are digits and number words."""
     times: list[float] = []
+    text = _NO_ONE.sub(" ", text)
 
     def clock(m: re.Match[str]) -> str:
         if m[3]:

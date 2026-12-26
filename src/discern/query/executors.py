@@ -13,6 +13,7 @@ from discern.index.video_index import Segment, VideoIndex, retrieve
 from discern.models.roles import VLM, Embedder
 from discern.query.road import distinct, road_tracks, safety_findings
 from discern.query.schemas import (
+    AttributeConstraint,
     ConversationState,
     Facts,
     Operation,
@@ -191,11 +192,11 @@ def _candidates(
         targets, tracks = plan.targets or source.facts.targets, list(source.tracks)
     else:
         targets, tracks = plan.targets, _scan(plan.targets, services, use_retrieval)
-    for constraint in plan.attributes:
-        tracks = _filter_attribute(tracks, constraint.attribute, constraint.value, services, state)
-    if plan.time_range:
+    if plan.time_range:  # before the attributes, which cost a VLM call per track
         window = plan.time_range
         tracks = [t for t in tracks if _overlaps(t, window)]
+    for constraint in plan.attributes:
+        tracks = _filter_attribute(tracks, constraint.attribute, constraint.value, services, state)
     return list(targets), tracks
 
 
@@ -203,7 +204,11 @@ def _candidates(
 
 
 def _track_facts(
-    query_type: QueryType, targets: Sequence[str], tracks: Sequence[Track], services: Services
+    query_type: QueryType,
+    targets: Sequence[str],
+    tracks: Sequence[Track],
+    services: Services,
+    attributes: Sequence[AttributeConstraint] = (),
 ) -> Facts:
     kinds = {
         label: distinct(services.report, [t for t in tracks if t.label == label])
@@ -214,25 +219,26 @@ def _track_facts(
         targets=list(targets),
         count=distinct(services.report, tracks),
         kinds=kinds if len(kinds) > 1 else {},
+        matching=", ".join(f"{c.attribute} {c.value}" for c in attributes),
         tracks=[_track_fact(t) for t in tracks],
     )
 
 
 def _locate(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     targets, tracks = _candidates(plan, services, state, use_retrieval=True)
-    facts = _track_facts("locate", targets, tracks, services)
+    facts = _track_facts("locate", targets, tracks, services, plan.attributes)
     return Execution(facts, tracks)
 
 
 def _count(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     targets, tracks = _candidates(plan, services, state, use_retrieval=False)
-    facts = _track_facts("count", targets, tracks, services)
+    facts = _track_facts("count", targets, tracks, services, plan.attributes)
     return Execution(facts, tracks)
 
 
 def _temporal(plan: QueryPlan, services: Services, state: ConversationState) -> Execution:
     targets, tracks = _candidates(plan, services, state, use_retrieval=True)
-    facts = _track_facts("temporal", targets, tracks, services)
+    facts = _track_facts("temporal", targets, tracks, services, plan.attributes)
     facts.time_ranges = [TimeRange(start=t.t_start, end=t.t_end) for t in tracks]
     return Execution(facts, tracks)
 

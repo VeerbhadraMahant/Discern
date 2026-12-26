@@ -9,7 +9,7 @@ from PIL import Image as PILImage
 
 from discern.models.fakes import FakeVLM
 from discern.models.roles import Detection, Image
-from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, analyse
+from discern.road.analyse import NEEDS_VIDEO, NO_HELMET_MODEL, NO_RIDER_MATCHED, analyse
 from discern.road.schemas import SafetyReport
 from discern.trace import TraceCollector
 from discern.video.pipeline import VideoIngest, ingest_video
@@ -138,3 +138,16 @@ def test_an_empty_scene_is_a_report_with_no_events(tmp_path: Path) -> None:
     report = run(ingest(path), BareHeads())
     assert (report.counts, report.events, report.tracks) == ({}, [], [])
     assert len(report.checks) == len(KINDS)
+
+
+def test_two_wheelers_nobody_could_be_matched_to_are_not_reported_as_checked(
+    tmp_path: Path,
+) -> None:
+    parked = background(3, 90, SIZE).copy()
+    parked[110:160, 100:160] = RED
+    path = tmp_path / "parked.png"
+    PILImage.fromarray(parked).save(path)
+    report = run(ingest(path), BareHeads())
+    assert report.counts == {"motorcycle": 1}
+    reasons = {c.kind: c.reason for c in report.checks if not c.ran}
+    assert reasons["no_helmet"] == reasons["overloaded_two_wheeler"] == NO_RIDER_MATCHED

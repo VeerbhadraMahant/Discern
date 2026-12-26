@@ -10,7 +10,7 @@ Query types:
   possible_collision, near_miss, no_helmet, overloaded_two_wheeler, person_on_road, wrong_way, stopped_vehicle.
 - refine: a follow-up that works on an earlier result. Needs "source_result_set" and a non-empty "operations" list.
 
-"targets" are bare noun phrases, for example "car" for the question "how many red cars". Keep the user's own word: "pedestrian", "rider" and "person" are different targets, and so are "auto" and "car". Put constraints such as colour in "attributes", each with "target", "attribute" and "value" (here "car", "color", "red").
+"targets" are bare noun phrases, for example "car" for the question "how many red cars". Keep the user's own word: "pedestrian", "rider" and "person" are different targets, and so are "auto" and "car". Put constraints such as colour in "attributes", each with "target", "attribute" and "value" (here "car", "color", "red"). Attributes are only for how the target itself looks. Something it carries or stands next to is a second object: "anyone with an umbrella" is a relation with subject "person", predicate "overlapping" and object "umbrella".
 "time_range" has "start" and "end" in seconds and is set only when the question names a time span.
 
 Operations for refine, each with a "kind":
