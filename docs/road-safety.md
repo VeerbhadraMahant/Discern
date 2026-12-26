@@ -56,7 +56,7 @@ the bottom quarter of a box, which approximates where the road user touches the 
 |-|-|-|
 | Possible collision | both | footprints of two road users touch at a consistent depth, and at least one changes speed abruptly at that moment |
 | Near miss | both | two road users, at least one a moving motor vehicle, close fast enough to touch within `near_miss_ttc_seconds`, and do not touch. On a moving camera, also a road user in the camera vehicle's path that grows fast enough to be reached within that time |
-| No helmet | both | a rider's head is judged bare in most clear views |
+| No helmet | both | a rider's head is judged bare in most clear views. Always `review`: the model mistakes some dark helmets for hair |
 | Overloaded two-wheeler | both | more than `max_riders` people on one two-wheeler in most clear views |
 | Person on the road | both | a pedestrian (not a rider) stays on the carriageway for `person_on_road_seconds`. Discern cannot tell whether crossing there is allowed |
 | Wrong way | fixed only | a vehicle moves against the established flow of that stretch of road |

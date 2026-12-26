@@ -32,11 +32,12 @@ yolo-world-v2:
 yolo26m:
   # COCO classes only. NMS-free head, so one object can still come out under two vehicle classes.
   role: detector_road
-  model_id: yolo26m.pt
+  model_id: data/road/weights/yolo26m.pt
+  input_size: 960
   revision: ultralytics/assets v8.4.0
   license: AGPL-3.0
   speed_class: fast
-  adapter: discern.models.adapters.yolo26.Yolo26Adapter
+  adapter: discern.models.adapters.yolo.YoloAdapter
   vram_gb: 0.6
 grounding-dino-base:
   role: detector_accurate
@@ -128,6 +129,7 @@ helmet-yolo:
   # produced by scripts/train_helmet.py, which needs data/road/helmet_labelled.
   role: helmet_classifier
   model_id: data/road/weights/helmet.pt
+  input_size: 320  # as trained: heads fill more of a small crop
   revision: scripts/train_helmet.py
   license: AGPL-3.0 (YOLO base), CC-BY-4.0 (training data, cute-face/bike-helmet-dataset)
   speed_class: fast

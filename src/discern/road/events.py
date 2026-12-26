@@ -96,7 +96,7 @@ def run_checks(
             ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True, reason=caveat))
             for kind in CONTACT_KINDS
         ),
-        _no_helmet(ridden, thresholds),
+        _no_helmet(ridden),
         _overloaded(ridden, thresholds),
         _person_on_road(walkers, road, frame_size, thresholds),
         _wrong_way(paths, hidden, road, thresholds),
@@ -113,7 +113,7 @@ def run_checks(
     return numbered, checks
 
 
-def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Found:
+def _no_helmet(ridden: Sequence[tuple[Rider, Track]]) -> Found:
     if not ridden:
         return [], Check(kind="no_helmet", ran=True, reason="No two-wheeler was seen.")
     judged = [(r, v) for r, v in ridden if r.bare_heads + r.helmeted_heads > 0]
@@ -124,9 +124,7 @@ def _no_helmet(ridden: Sequence[tuple[Rider, Track]], t: RoadThresholds) -> Foun
         SafetyEvent(
             id=0,
             kind="no_helmet",
-            certainty=certainty(
-                r.helmet_score >= t.helmet_score * (1 + t.review_margin), r.frames_seen
-            ),
+            certainty="review",  # on real clips a dark helmet seen from behind was called bare
             t_start=v.t_start,
             t_end=v.t_end,
             t_peak=min(max(r.t_best, v.t_start), v.t_end),
