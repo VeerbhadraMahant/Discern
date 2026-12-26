@@ -175,7 +175,7 @@ const STEPS = [
   ["Open", "Your clip is split into shots, and each shot is checked for fog, rain, darkness and noise."],
   ["Clean", "A shot is cleaned only when that helps detection. The report shows before and after."],
   ["Track", "Road users are found in ten frames a second and followed from frame to frame."],
-  ["Check", "Seven fixed rules measure distances, movement and time. A vision model also looks for crashes; what only it saw is marked for review."],
+  ["Check", "Seven fixed rules measure distances, movement and time. A vision model also looks for crashes and for people on the road; what only it saw is marked for review."],
   ["Report", "You get the flagged moments with their boxes, and you can ask questions about the clip."],
 ];
 
