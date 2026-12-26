@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 # pixel coordinates (for example multi-detector proposals fused with `group_detections`).
 FrameDetector = Callable[[Shot, Image], list[Detection]]
 
+# Cuts are searched for on frames of this size; at 1280 it took a third to a half of an analysis.
+SHOT_LONG_SIDE_PX = 640
+
 # Time windows (start, end) in seconds, both inclusive, that limit which frames are processed.
 Windows = Sequence[tuple[float, float]]
 
@@ -112,7 +115,7 @@ def ingest_video(
         )
         shots = detect_shots(
             iter_sampled_frames(
-                path, profile.sample_fps, profile.max_long_side_px, decode_limit(settings)
+                path, profile.sample_fps, SHOT_LONG_SIDE_PX, decode_limit(settings)
             ),
             profile.sample_fps,
             info.duration,

@@ -469,10 +469,9 @@ class Engine:
         trace = TraceCollector()
         vlm, embedder = self._vlm(), self._embedder()
         assert session.ingest is not None
-        slower = {"sample_fps": self.settings.thresholds.query.scan_fps}
-        settings = self.settings.model_copy(
-            update={"profile": self.settings.profile.model_copy(update=slower)}
-        )
+        profile = self.settings.profile
+        slower = profile.model_copy(update={"sample_fps": profile.question_fps})
+        settings = self.settings.model_copy(update={"profile": slower})
         ingest = dataclasses.replace(session.ingest, settings=settings)
 
         def index() -> VideoIndex:

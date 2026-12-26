@@ -432,7 +432,7 @@ def test_anything_else_is_searched_for_with_ids_that_do_not_clash(
     assert answer.result is not None and report is not None
     assert [t.label for t in answer.result.tracks] == ["handcart"]
     assert answer.result.tracks[0].id not in {t.id for t in report.tracks}
-    # scanned at scan_fps (2), not at the 10 frames per second of the analysis
+    # searched at question_fps (2), not at the 10 frames per second of the analysis
     assert len(answer.result.tracks[0].frames) <= 7
 
 

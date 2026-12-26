@@ -2,7 +2,8 @@ name: hosted_full
 vram_budget_gb: 40.0        # ZeroGPU slice is about 48GB; leave headroom
 max_video_seconds: 60
 max_long_side_px: 1280      # 720p working copy
-sample_fps: 10.0
+sample_fps: 10.0            # safety analysis; its motion checks report "not run" at 2
+question_fps: 5.0           # open-vocabulary search for objects the report does not hold
 models:
   agent_vlm: qwen3-vl-8b-bf16
   detector_fast: yolo-world-v2

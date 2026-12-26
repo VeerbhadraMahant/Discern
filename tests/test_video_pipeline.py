@@ -90,6 +90,16 @@ def test_ingest_plans_once_per_shot_and_caches_the_plan(clip: Path) -> None:
     assert any(e.node == "video_ingest" for e in trace.events)
 
 
+def test_cuts_are_searched_on_small_frames_but_planned_on_working_ones(tmp_path: Path) -> None:
+    size = (1000, 600)
+    frames = [background(3, 50, size)] * 10 + [background(4, 200, size)] * 10
+    path = write_clip(tmp_path / "large.mp4", frames, fps=10)
+    vlm = FakeVLM([profile_json("normal")] * 2)
+    ingest = ingest_video(path, vlm, TraceCollector(), {}, settings=settings_for())
+    assert [s.t_start for s in ingest.shots] == [0.0, 1.0]
+    assert all(key.shape == (600, 1000, 3) for key, _ in ingest.previews.values())
+
+
 def test_shot_plan_is_applied_to_every_sampled_frame_of_its_shot(clip: Path) -> None:
     vlm = vlm_script()
     ingest = ingest_video(clip, vlm, TraceCollector(), restorers(), settings=settings_for())

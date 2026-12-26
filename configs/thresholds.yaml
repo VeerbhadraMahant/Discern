@@ -29,7 +29,6 @@ query:
   direction_ratio: 0.5         # left_of, above, ...: centre offset at least this times the mean box size
   overlap_ratio: 0.1           # overlapping: intersection area over the smaller box area
   region_min_fraction: 0.5     # filter by region: share of a track's frames with its centre in the region
-  scan_fps: 2.0                # frames per second searched for objects the report does not hold (open-vocabulary detectors are slow)
 serve:
   ttl_seconds: 3600            # session directories (uploads, traces) are deleted this long after last use
   max_upload_mb: 50            # largest accepted upload

@@ -55,7 +55,6 @@ class QueryThresholds(_Frozen):
     direction_ratio: float
     overlap_ratio: float
     region_min_fraction: float
-    scan_fps: float
 
 
 class GpuSeconds(_Frozen):
@@ -112,7 +111,8 @@ class Profile(_Frozen):
     vram_budget_gb: float
     max_video_seconds: int
     max_long_side_px: int
-    sample_fps: float
+    sample_fps: float  # safety analysis: its motion checks need about 10
+    question_fps: float  # open-vocabulary search for a question
     models: dict[str, str]  # role -> registry entry name
 
 
