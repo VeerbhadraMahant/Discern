@@ -7,6 +7,7 @@ import numpy as np
 
 from discern.config.settings import RoadThresholds
 from discern.road.contact import (
+    LIKELY_SAMPLES,
     SAME_SITUATION,
     camera_events,
     capital,
@@ -44,6 +45,7 @@ FOOT_MARGIN = 0.1  # of the own height: boxes of a hider and the hidden rarely m
 MOSTLY = 0.7  # share of samples that must agree before a stretch of time counts
 
 AGAINST = -0.7  # cosine: more than about 135 degrees away from the flow
+FLOW_SHARE = 0.1  # of the well-used cells must be one-way, or the clip shows only mixed traffic
 MIN_CELLS = 3  # cells crossed against the flow: one or two can be a lane edge
 STILL = 0.4  # own lengths of drift allowed while standing: jitter and passing occluders
 WAIT_SECONDS = 2.0  # a stop this long by another vehicle nearby means a queue or a waiting place
@@ -83,7 +85,8 @@ def run_checks(
     if camera.kind == "moving":
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
     contacts = one_per_situation(contacts)
-    road = RoadMap(paths, frame_size, thresholds.moving_speed) if camera.kind == "fixed" else None
+    fixed = camera.kind == "fixed"
+    road = RoadMap(paths, hidden, frame_size, thresholds.moving_speed) if fixed else None
     found: list[Found] = [
         *(
             ([e for e in contacts if e.kind == kind], Check(kind=kind, ran=True))
@@ -204,8 +207,14 @@ def _person_on_road(
         on = on & afoot
         for a, b in runs(on, p.t, max_gap=1.0):
             seconds = p.t[b] - p.t[a]
-            if seconds >= t.person_on_road_seconds and on[a : b + 1].mean() >= MOSTLY:
-                sure = seconds * (on & clear)[a : b + 1].mean()
+            # passing traffic hides people: what counts is the samples in which the feet show
+            stood, shown = on[a : b + 1].sum(), max(1, afoot[a : b + 1].sum())
+            if (
+                seconds >= t.person_on_road_seconds
+                and stood >= LIKELY_SAMPLES
+                and stood >= MOSTLY * shown
+            ):
+                sure = seconds * (on & clear)[a : b + 1].sum() / shown
                 likely = sure >= t.person_on_road_seconds * (1 + t.review_margin)
                 stays.append((float(p.t[a]), float(p.t[b]), p.id, bool(likely)))
     groups: list[list[tuple[float, float, int, bool]]] = []
@@ -247,15 +256,16 @@ def _wrong_way(
 ) -> Found:
     if road is None:
         return [], Check(kind="wrong_way", ran=False, reason=NEEDS_FIXED)
+    known = road.vehicles >= t.wrong_way_min_flow_tracks
+    one_way = np.hypot(road.flow[..., 0], road.flow[..., 1]) >= FLOW_AGREEMENT * road.vehicles
+    learned = known.any() and (known & one_way).sum() >= FLOW_SHARE * known.sum()
     events = []
-    learned = False
     for p in paths:
         if p.label not in MOTOR_VEHICLES:
             continue
         count, flow = road.others(p.id)
         strength = np.hypot(flow[..., 0], flow[..., 1])
         decided = (count >= t.wrong_way_min_flow_tracks) & (strength >= FLOW_AGREEMENT * count)
-        learned = learned or bool(decided.any())
         at = road.cells(p.foot)
         speed = np.hypot(p.vel[:, 0], p.vel[:, 1])
         cosine = (p.vel * flow[at]).sum(axis=1) / np.maximum(speed * strength[at], 1e-9)
@@ -288,8 +298,10 @@ def _wrong_way(
                     f"{others} other vehicles for {seconds:.1f} s.",
                 )
             )
-    why = "" if learned else "Too few vehicles passed to learn the direction of traffic."
-    return events, Check(kind="wrong_way", ran=learned, reason=why)
+    if events or learned:
+        return events, Check(kind="wrong_way", ran=True)
+    why = "Too few vehicles went the same way to learn the direction of traffic."
+    return [], Check(kind="wrong_way", ran=False, reason=why)
 
 
 def _stops(p: Path) -> list[tuple[int, int]]:
