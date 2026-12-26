@@ -1,6 +1,7 @@
 """Camera motion from sparse optical flow on the background (docs/road-safety.md section 3)."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -18,18 +19,51 @@ RANSAC_PX = 1.5  # inlier distance at FLOW_WIDTH
 # The shift is this quantile over the points, not the median: far scenery, the dashboard and
 # burnt-in text stand still while the camera moves.
 SHIFT_QUANTILE = 0.75
+ANCHOR_INLIERS = 0.5  # share of an anchor's points that must still match to keep using it
 WINDOW_SECONDS = 1.0  # a camera that moves for this long is moving, even if it then stops
 
 _Grey = npt.NDArray[np.uint8]
+_Points = npt.NDArray[np.float32]  # (n, 2), pixels at FLOW_WIDTH
+_Matrix = npt.NDArray[np.float64]  # 3x3, original pixels
 
 
-def _outside(boxes: Sequence[Box], size: tuple[int, int], scale: float) -> _Grey:
-    """Mask (width, height) of the pixels outside every box."""
-    mask = np.full((size[1], size[0]), 255, np.uint8)
+@dataclass(frozen=True)
+class _View:
+    time: float
+    grey: _Grey
+    points: _Points  # background corners to follow from here
+    to_reference: _Matrix
+
+
+def _background_corners(grey: _Grey, boxes: Sequence[Box], scale: float) -> _Points:
+    mask = np.full(grey.shape, 255, np.uint8)
     for box in boxes:
         x1, y1, x2, y2 = (max(0, round(c * scale)) for c in box)
         mask[y1 : y2 + 1, x1 : x2 + 1] = 0
-    return mask
+    corners = cv2.goodFeaturesToTrack(grey, MAX_POINTS, 0.01, 8, mask=mask)
+    return np.empty((0, 2), np.float32) if corners is None else corners.reshape(-1, 2)
+
+
+def _follow(view: _View, grey: _Grey) -> tuple[_Points, _Points]:
+    """The view's corners that are found again in `grey`: where they were, where they are."""
+    if not len(view.points):
+        return view.points, view.points
+    moved, status, _ = cv2.calcOpticalFlowPyrLK(view.grey, grey, view.points, view.points.copy())
+    found = np.asarray(status)[:, 0] == 1
+    return view.points[found], np.asarray(moved, np.float32)[found]
+
+
+def _fit(old: _Points, new: _Points, to_original: float, least: float) -> _Matrix | None:
+    """Map from `new` back to `old` in original pixels, None with fewer than `least` inliers."""
+    if len(old) < MIN_POINTS:
+        return None
+    step, inliers = cv2.estimateAffinePartial2D(
+        new * to_original, old * to_original, method=cv2.RANSAC,
+        ransacReprojThreshold=RANSAC_PX * to_original,
+    )
+    if step is None or np.count_nonzero(inliers) < least:
+        return None
+    return np.vstack([step, [0.0, 0.0, 1.0]])
 
 
 def _busiest_window(times: Sequence[float], shifts: Sequence[float]) -> float:
@@ -54,8 +88,8 @@ class CameraMotionEstimator:
 
     def new_shot(self) -> None:
         """A cut: the next frame becomes the reference of the new shot."""
-        self._previous: tuple[float, _Grey, _Grey] | None = None  # time, grey frame, mask
-        self._map = np.eye(3)  # latest frame -> reference, original pixels
+        self._previous: _View | None = None
+        self._anchor: _View | None = None
 
     def update(self, frame: SampledFrame, boxes: Sequence[Box]) -> None:
         width, height = frame.size
@@ -63,14 +97,30 @@ class CameraMotionEstimator:
         size = round(width * scale), round(height * scale)
         small = cv2.resize(frame.image, size, interpolation=cv2.INTER_AREA)
         grey = np.asarray(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), np.uint8)
-        if self._previous is not None:
-            time, before, mask = self._previous
-            step, shift = _background_step(before, grey, mask, frame.original_size[0] / size[0])
-            self._map = self._map @ step
+        position = np.eye(3)
+        if self._previous is not None and self._anchor is not None:
+            to_original = frame.original_size[0] / size[0]
+            old, new = _follow(self._previous, grey)
+            shift = 0.0
+            if len(old) >= MIN_POINTS:
+                moved = np.linalg.norm(new - old, axis=1)
+                shift = float(np.quantile(moved, SHIFT_QUANTILE)) / size[0]
             self._times.append(frame.time)
-            self._shifts.append(shift / (frame.time - time))
-        self._maps[frame.index] = (*self._map[0].tolist(), *self._map[1].tolist())
-        self._previous = frame.time, grey, _outside(boxes, size, scale)
+            self._shifts.append(shift / (frame.time - self._previous.time))
+            # Matching an older anchor frame keeps errors from adding up step by step.
+            step = _fit(
+                *_follow(self._anchor, grey), to_original,
+                least=ANCHOR_INLIERS * len(self._anchor.points),
+            )
+            if step is None:
+                self._anchor = self._previous
+                step = _fit(old, new, to_original, least=MIN_POINTS)
+            position = self._anchor.to_reference @ (np.eye(3) if step is None else step)
+        self._maps[frame.index] = (*position[0].tolist(), *position[1].tolist())
+        self._previous = _View(
+            frame.time, grey, _background_corners(grey, boxes, scale), position
+        )
+        self._anchor = self._anchor or self._previous
 
     def result(self) -> CameraMotion:
         shift = _busiest_window(self._times, self._shifts)
@@ -79,31 +129,6 @@ class CameraMotionEstimator:
             to_reference=self._maps,
             median_shift=shift,
         )
-
-
-def _background_step(
-    before: _Grey, after: _Grey, mask: _Grey, to_original: float
-) -> tuple[npt.NDArray[np.float64], float]:
-    """Map from `after` back to `before` in original pixels, and how far the background moved as
-    a fraction of the frame width. No movement when too few points can be followed."""
-    unknown = np.eye(3), 0.0
-    points = cv2.goodFeaturesToTrack(before, MAX_POINTS, 0.01, 8, mask=mask)
-    if points is None or len(points) < MIN_POINTS:
-        return unknown
-    moved, status, _ = cv2.calcOpticalFlowPyrLK(before, after, points, points.copy())
-    found = status[:, 0] == 1
-    old, new = points[found, 0], moved[found, 0]
-    if len(old) < MIN_POINTS:
-        return unknown
-    step, _ = cv2.estimateAffinePartial2D(
-        new * to_original, old * to_original, method=cv2.RANSAC,
-        ransacReprojThreshold=RANSAC_PX * to_original,
-    )
-    if step is None:
-        return unknown
-    distances = np.linalg.norm(new - old, axis=1)
-    shift = float(np.quantile(distances, SHIFT_QUANTILE)) / before.shape[1]
-    return np.vstack([step, [0.0, 0.0, 1.0]]), shift
 
 
 def to_reference(
