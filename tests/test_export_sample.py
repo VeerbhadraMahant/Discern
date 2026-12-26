@@ -8,7 +8,7 @@ import pytest
 
 from discern.models.fakes import FakeVLM
 from tests.synth_video import settings_for
-from tests.test_serve_engine import clip, make_engine, no_gpu  # noqa: F401  (fixtures)
+from tests.test_serve_engine import SceneVLM, clip, make_engine, no_gpu  # noqa: F401  (fixtures)
 from tests.test_video_pipeline import profile_json
 
 SOURCE = {"title": "t", "author": "a", "license": "l", "license_url": "u", "url": "v"}
@@ -27,7 +27,7 @@ def script() -> ModuleType:
 def test_a_sample_holds_the_report_the_answers_and_every_file_they_name(
     script: ModuleType, tmp_path: Path, clip: Path
 ) -> None:
-    vlm = FakeVLM([profile_json("normal"), '{"query_type": "safety"}'])
+    vlm = SceneVLM([profile_json("normal"), '{"query_type": "safety"}'])
     engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0))
     out = tmp_path / "samples" / "ride"
     script.export_sample(engine, clip, out, SOURCE, ["What should I look at first?"])

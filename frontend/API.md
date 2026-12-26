@@ -45,6 +45,9 @@ EventKind = "possible_collision"|"near_miss"|"no_helmet"|"overloaded_two_wheeler
 TraceEvent = {node, started_at, duration_ms, gpu_ms, prompt_version|null, input_summary, decision, rationale, fallback_used}
 ```
 
+An event with an empty `track_ids` was seen by the vision model alone: it is always `review`, has no
+measurements, and its `thumb_url` shows the whole frame.
+
 `times` and `boxes` have equal length; draw a box between two samples by linear interpolation and draw
 nothing outside `t_start..t_end`.
 

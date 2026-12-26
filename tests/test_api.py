@@ -16,6 +16,7 @@ from tests.test_road_analyse import KINDS, SIZE, scene
 from tests.test_serve_engine import (
     SETTINGS,
     Clock,
+    SceneVLM,
     clip,  # noqa: F401  (fixture)
     image_path,  # noqa: F401  (fixture)
     make_engine,
@@ -67,7 +68,7 @@ def assert_failure(out: dict[str, Any], tmp_path: Path) -> str:
 
 
 def make_api(tmp_path: Path, *replies: str, **options: Any) -> DiscernApi:
-    vlm = FakeVLM([profile_json("normal"), *replies])
+    vlm = SceneVLM([profile_json("normal"), *replies])
     return DiscernApi(make_engine(tmp_path, vlm, settings_for(sample_fps=10.0), **options))
 
 

@@ -88,10 +88,10 @@ export function EventList({
               </button>
               {open && (
                 <div className="flex flex-col gap-4 px-3 pb-4 pl-14">
-                  {e.thumb_url && <img src={e.thumb_url} alt={`Close view of the road users in this ${CHECKS[e.kind].name.toLowerCase()} flag`} className="max-h-44 max-w-full self-start bg-road object-contain" />}
+                  {e.thumb_url && <img src={e.thumb_url} alt={`${e.track_ids.length ? "Close view of the road users in" : "The whole picture at the moment of"} this ${CHECKS[e.kind].name.toLowerCase()} flag`} className="max-h-44 max-w-full self-start bg-road object-contain" />}
                   <p className="text-sm">
                     <span className="font-semibold">Road users: </span>
-                    {e.track_ids.map((id) => tracks.find((t) => t.id === id)).filter((t) => t !== undefined).map(roadUserName).join(", ") || "none recorded"}
+                    {e.track_ids.map((id) => tracks.find((t) => t.id === id)).filter((t) => t !== undefined).map(roadUserName).join(", ") || "not identified"}
                   </p>
                   <Measurements values={e.measurements} />
                   {isVideo && (

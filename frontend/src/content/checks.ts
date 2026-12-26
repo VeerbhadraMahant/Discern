@@ -4,9 +4,9 @@ import type { EventKind } from "../api/types";
 export const CHECKS: Record<EventKind, { name: string; flags: string; needs: string; limit: string }> = {
   possible_collision: {
     name: "Possible collision",
-    flags: "Two road users touch at road level and at least one changes speed abruptly at that moment.",
+    flags: "Two road users touch at road level and at least one changes speed abruptly at that moment, or the vision model sees something being hit.",
     needs: "Any camera",
-    limit: "It does not decide who was at fault. A tight squeeze can look like contact.",
+    limit: "It does not decide who was at fault. The vision model can mistake a wiper or an old wreck for a crash, so what only it saw is always for review.",
   },
   near_miss: {
     name: "Near miss",

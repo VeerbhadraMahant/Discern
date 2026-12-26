@@ -35,6 +35,7 @@ from discern.query.executors import Services
 from discern.query.schemas import ConversationState, ResultSet
 from discern.query.session import answer_question
 from discern.road.analyse import analyse
+from discern.road.crash import watch_for_crashes
 from discern.road.schemas import SafetyReport
 from discern.serve.gpu import Done, gpu, gpu_available, streamed
 from discern.serve.session import SessionStore, validate_upload
@@ -58,7 +59,8 @@ SESSIONS_ENV_VAR = "DISCERN_SESSIONS_DIR"
 FEEDBACK_ENV_VAR = "DISCERN_FEEDBACK_DIR"
 JPEG_QUALITY = 90
 THUMB_MARGIN = 0.5  # context kept around the road users of an event
-PLAN_SHARE = 0.15  # of the analysis progress: looking at the scene, before detection starts
+PLAN_SHARE = 0.1  # of the analysis progress: looking at the scene
+CRASH_SHARE = 0.5  # and then for crashes, before detection starts
 GPU_SHARE = 0.9  # of the whole progress: the rest prepares pictures and playback
 EXPIRED = "this session is unknown or has expired; please upload again"
 _NON_COMMERCIAL_MARKERS = ("nc", "non-commercial", "academic")
@@ -165,15 +167,18 @@ def _ask_seconds(engine: "Engine", *args: object) -> int:
 
 
 def _event_thumbs(ingest: VideoIngest, report: SafetyReport) -> dict[int, Image]:
-    """Event id -> the road users involved, at the sampled frame nearest to the event's peak."""
+    """Event id -> the road users involved, at the sampled frame nearest to the event's peak. The
+    whole frame for a crash only the vision model saw: it names no road user."""
     by_id = {t.id: t for t in report.tracks}
+    clock = {i: t for track in report.tracks for i, t in track.timestamps.items()}
     wanted: dict[int, list[tuple[int, Box]]] = {}  # frame index -> (event id, box)
     for event in report.events:
         involved = [by_id[i] for i in event.track_ids if i in by_id]
-        times = {i: t for track in involved for i, t in track.timestamps.items()}
+        times = {i: t for track in involved for i, t in track.timestamps.items()} or clock
         if times:
             index = min(times, key=lambda i: abs(times[i] - event.t_peak))
-            box = union_box([t.frames[index] for t in involved if index in t.frames])
+            boxes = [t.frames[index] for t in involved if index in t.frames]
+            box = union_box(boxes) if boxes else Box(0, 0, report.width, report.height)
             wanted.setdefault(index, []).append((event.id, box))
     profile = ingest.settings.profile
     return {
@@ -379,15 +384,23 @@ class Engine:
         trace = TraceCollector()
         report(0.0, "looking at the scene")
         ingest = ingest_video(path, self._vlm(), trace, self.restorers, settings=self.settings)
+        crashes = watch_for_crashes(
+            ingest,
+            self._vlm(),
+            trace,
+            lambda done: report(PLAN_SHARE + CRASH_SHARE * done, "looking for crashes"),
+        )
         self._release_vlm()
-        report(PLAN_SHARE, "loading the detectors")
+        looked = PLAN_SHARE + CRASH_SHARE
+        report(looked, "loading the detectors")
         result = analyse(
             ingest,
             self.manager.get("detector_road"),  # type: ignore[arg-type]
             self._helmet_classifier(),
             self._embedder(),
             trace,
-            lambda fraction, message: report(PLAN_SHARE + (1 - PLAN_SHARE) * fraction, message),
+            lambda fraction, message: report(looked + (1 - looked) * fraction, message),
+            crashes,
         )
         return ingest, result, trace.events
 

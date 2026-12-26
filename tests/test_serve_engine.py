@@ -1,7 +1,7 @@
 import ast
 import pickle
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -14,7 +14,7 @@ from discern.config.settings import Settings, load_settings
 from discern.models.fakes import FakeDetector, FakeRestorer, FakeVLM
 from discern.models.manager import RegistryEntry
 from discern.models.registry import load_registry
-from discern.models.roles import Detection
+from discern.models.roles import Detection, Image
 from discern.query.schemas import Turn
 from discern.road.analyse import NO_HELMET_MODEL
 from discern.serve.engine import (
@@ -56,6 +56,15 @@ def make_loader(vlm: FakeVLM, helmet: bool = True) -> Any:
         return FakeRestorer(entry.name)
 
     return loader
+
+
+class SceneVLM(FakeVLM):
+    """Sees no crash; every other question takes the next scripted reply."""
+
+    def generate(self, prompt: str, images: Sequence[Image] = ()) -> str:
+        if prompt.startswith("These "):
+            return '{"what_happens": "traffic passes", "hit": false}'
+        return super().generate(prompt, images)
 
 
 class Clock:
@@ -113,7 +122,7 @@ def clip(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def ready(tmp_path: Path, source: Path, *replies: str, **options: Any) -> tuple[Engine, str]:
     """An engine whose session `source` is analysed; the VLM then gives `replies`."""
-    vlm = FakeVLM([profile_json("normal"), *replies])
+    vlm = SceneVLM([profile_json("normal"), *replies])
     engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0), **options)
     session = engine.register_upload(source)
     engine.analyse(session.id)
@@ -329,7 +338,7 @@ def test_using_a_session_extends_its_life(tmp_path: Path, image_path: Path) -> N
 
 def test_a_clip_is_analysed_once_with_rising_progress(tmp_path: Path, clip: Path) -> None:
     engine = make_engine(
-        tmp_path, FakeVLM([profile_json("normal")]), settings_for(sample_fps=10.0)
+        tmp_path, SceneVLM([profile_json("normal")]), settings_for(sample_fps=10.0)
     )
     session = engine.register_upload(clip)
     said: list[tuple[float, str]] = []
@@ -345,6 +354,21 @@ def test_a_clip_is_analysed_once_with_rising_progress(tmp_path: Path, clip: Path
     assert thumb.shape[0] > 50 and thumb.shape[1] < SIZE[0]  # the riders, not the whole frame
     engine.analyse(session.id)  # the VLM has no reply left: a second run would fail
     assert session.report is report
+
+
+def test_a_crash_the_vision_model_saw_is_flagged_with_the_whole_frame(
+    tmp_path: Path, clip: Path
+) -> None:
+    quiet = '{"what_happens": "traffic passes", "hit": false}'
+    crash = '{"what_happens": "it falls over", "hit": true, "hit_frame": 3}'
+    vlm = FakeVLM([profile_json("normal"), quiet, crash, crash])
+    engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0))
+    session = engine.analyse(engine.register_upload(clip).id)
+    assert session.report is not None
+    event = next(e for e in session.report.events if e.kind == "possible_collision")
+    assert (event.certainty, event.track_ids) == ("review", [])
+    assert event.t_peak == pytest.approx(1.6, abs=0.05)
+    assert session.thumbs[event.id].shape[:2] == (SIZE[1], SIZE[0])
 
 
 def test_a_missing_helmet_weight_skips_only_that_check(tmp_path: Path, clip: Path) -> None:
@@ -386,7 +410,7 @@ def test_a_damaged_upload_is_refused_with_a_reason(tmp_path: Path) -> None:
 
 def test_on_a_small_gpu_the_vlm_is_evicted_before_detection(tmp_path: Path, clip: Path) -> None:
     loaded: list[tuple[str, tuple[str, ...]]] = []
-    engine = make_engine(tmp_path, FakeVLM([profile_json("normal")]))
+    engine = make_engine(tmp_path, SceneVLM([profile_json("normal")]))
     inner = engine._loader
 
     def loader(entry: RegistryEntry) -> object:

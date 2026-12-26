@@ -68,6 +68,14 @@ class TrackAdjudication(BaseModel):
     rationale: str = ""
 
 
+class CrashCheck(BaseModel):
+    what_happens: str = ""  # said before deciding; empty when the model gave no usable answer
+    hit: bool = False
+    hit_frame: int | None = Field(
+        default=None, description="number of the frame in which contact is first visible"
+    )
+
+
 class ShotCaption(BaseModel):
     caption: str = Field(min_length=1)
 

@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 
 from discern.models.roles import Detector, Embedder
+from discern.road.crash import CrashWatch, with_crashes
 from discern.road.detect import (
     detect_road_users,
     relabel_auto_rickshaws,
@@ -146,9 +147,10 @@ def analyse(
     embedder: Embedder,
     trace: TraceCollector,
     progress: Progress | None = None,
+    crashes: CrashWatch | None = None,
 ) -> SafetyReport:
-    """Detect and track every road user, then run the seven checks. Without a helmet classifier
-    the helmet check is returned as not run."""
+    """Detect and track every road user, then run the seven checks and add the `crashes` the
+    vision model saw. Without a helmet classifier the helmet check is returned as not run."""
     report = progress or (lambda fraction, message: None)
     info, thresholds = ingest.info, ingest.settings.thresholds
     road, image = thresholds.road, is_image(ingest.path)
@@ -171,6 +173,8 @@ def analyse(
         events, checks = run_checks(
             seen, riders, camera, (info.width, info.height), info.duration, road
         )
+        if crashes is not None:
+            events, checks = with_crashes(events, checks, crashes)
         if helmet_classifier is None and riders:
             checks = _not_run(checks, {"no_helmet"}, NO_HELMET_MODEL)
         if image:

@@ -1,4 +1,4 @@
 These $n numbered frames show $seconds seconds of road footage in time order. Decide whether a road user hits another road user or an object during these frames.
 Signs of a hit: a vehicle runs into another and both change speed at that moment; a vehicle is pushed, spun or lifted; a person or rider is knocked down or carried away; parts fly off.
-Not a hit: vehicles that pass, queue, park, or only overlap in the picture; and damage that is already there in frame 1.
+Not a hit: vehicles that pass, queue, park, or only overlap in the picture; a windscreen wiper, rain or glare that crosses the view; and damage that is already there in frame 1.
 First say in at most 25 words what happens, then decide.
