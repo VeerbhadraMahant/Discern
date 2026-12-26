@@ -1,16 +1,17 @@
 """Feedback record and its private JSONL store (system-design 5.7, 11).
 
-Without `retain_media` only labels and box coordinates are kept: no image or video bytes are
-copied into the store. With it, the media file is copied under a generated name.
+Without `retain_media` only the verdict, the event it is about and the note are kept: no image or
+video bytes are copied into the store. With it, the media file is copied under a generated name.
 """
 
 import secrets
 import shutil
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
+from discern.road.schemas import SafetyEvent
 from discern.serve.session import ALLOWED_EXTENSIONS
 
 Verdict = Literal["correct", "wrong", "missing"]
@@ -19,21 +20,11 @@ Verdict = Literal["correct", "wrong", "missing"]
 class Feedback(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    result_set_id: str
     verdict: Verdict
-    track_id: int | None = None
-    box: tuple[float, float, float, float] | None = None  # x1, y1, x2, y2 in original pixels
-    label: str = ""  # object label the verdict is about
-    note: str = ""
+    event: SafetyEvent | None = None  # None: the verdict is about the whole report
+    note: str = Field(default="", max_length=2000)
     retain_media: bool = False  # explicit opt-in to keep the media for training
-    image_size: tuple[int, int] | None = None  # (width, height) of the media, if known
-    session_ref: str = ""  # hash of the session id: result set ids ("R1") repeat across sessions
-
-    @model_validator(mode="after")
-    def _missing_needs_a_box(self) -> Self:
-        if self.verdict == "missing" and self.box is None:
-            raise ValueError("a missing-object mark needs the user's box")
-        return self
+    session_ref: str = ""  # hash of the session id: event ids repeat across sessions
 
 
 class StoredFeedback(BaseModel):

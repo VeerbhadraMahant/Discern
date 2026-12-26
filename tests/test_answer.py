@@ -63,6 +63,14 @@ def test_prompt_matches_golden_snapshot() -> None:
     assert rendered == (SNAPSHOTS / "answer.v1.txt").read_text(encoding="utf-8")
 
 
+def test_an_empty_answer_names_what_was_asked_for() -> None:
+    facts = Facts(query_type="locate", targets=["person"], count=0, matching="hat yes")
+    assert template_answer(facts) == "No people with hat yes were found."
+    assert "Only those with: hat yes" in facts_summary(facts)
+    assert verify("No one with a hat was found.", facts, TOLERANCE) == []
+    assert verify("One person with a hat was found.", facts, TOLERANCE) != []
+
+
 # ---- number and timestamp extraction ----------------------------------------------------------
 
 

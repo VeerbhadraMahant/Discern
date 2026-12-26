@@ -14,3 +14,6 @@ transformers==5.18.0
 accelerate==1.15.0
 bitsandbytes==0.50.2
 ultralytics==8.4.171
+# YOLO-World's text encoder. Ultralytics would otherwise install it while a visitor waits, and the
+# app turns that off.
+git+https://github.com/ultralytics/CLIP.git

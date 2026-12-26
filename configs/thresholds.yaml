@@ -35,11 +35,9 @@ serve:
   max_pixels: 50000000         # largest accepted image (width x height), checked before decoding
   max_queries_per_session: 20  # questions per uploaded video
   cleanup_interval_seconds: 300  # expired sessions are swept this often
-  gpu_seconds:                 # PLACEHOLDERS: ZeroGPU duration per call, to be set from measured timings
-    clean_image: 60
-    detect: 60
-    ingest: 120
-    index: 120
+  gpu_seconds:                 # ZeroGPU time requested per call; a call that runs longer is stopped
+    analyse: 60                # fixed part: scene planning, riders and checks
+    analyse_per_second: 2.0    # added for every second of clip
     ask: 120
 road:                          # road safety analysis (docs/road-safety.md); design choices, tuned on data/road
   detection_score: 0.15        # road-user detector operating point: best pooled F1 (0.658) on the 150-image BDD100K tuning split, YOLO26m at 960 px, 2026-12-26

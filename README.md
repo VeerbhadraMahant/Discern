@@ -491,29 +491,25 @@ specified but only partly wired (section 13).
 
 `serve/engine.py` is the application service. It builds the model registry and `ModelManager` from the
 active profile, owns the session store (`serve/session.py`: directory per session, TTL cleanup every
-5 minutes, default TTL 1 hour), and exposes methods such as `clean_image`, `detect_targets`, `ingest`,
-`shot_previews`, `ask`, `annotated_video`, `submit_feedback`. GPU work sits in methods wrapped by
-`@gpu(duration=...)` (`serve/gpu.py`), which applies `spaces.GPU` only on a ZeroGPU runtime and is a
-no-op locally. Limits (upload size 50 MB, image 50 megapixels, video length per profile, 20 questions
-per session) come from config.
+5 minutes, default TTL 1 hour), and exposes `register_upload`, `analyse`, `ask`, `submit_feedback` and
+`delete_session`. An upload is analysed once; its report stays with the session. GPU work sits in
+methods wrapped by `@gpu(duration=...)` (`serve/gpu.py`), which applies `spaces.GPU` only on a ZeroGPU
+runtime and is a no-op locally. Limits (upload size 50 MB, image 50 megapixels, video length per
+profile, 20 questions per session) come from config.
 
 ### 11.2 JSON API (`serve/api.py`)
 
-The Gradio app exposes ten endpoints with explicit names; the React client calls them with the Gradio
+The Gradio app exposes six endpoints with explicit names; the React client calls them with the Gradio
 JavaScript client. Every endpoint returns `{ok: true, ...}` or `{ok: false, error: "<message>"}` and
 never raises to the browser. Media are returned as URLs.
 
 | Endpoint | Purpose |
 |-|-|
-| `/discern_info` | profile, limits, model list with licenses, measured GPU seconds, memory version |
+| `/discern_info` | profile, limits, model list with licenses, measured GPU seconds |
 | `/discern_upload` | store an image or video; returns session id and kind |
-| `/discern_clean` | SAIR on an image; returns original, cleaned and **clear view** URLs, which image detection used, profile, plan and trace |
-| `/discern_detect` | detection with optional target names; annotated image and detections |
-| `/discern_ingest` | video ingest as a progress stream, then shots with plans and before/after previews |
-| `/discern_ask` | question; answer, grounded flag, evidence tracks and trace |
-| `/discern_annotated_video` | render the annotated video for a result set |
-| `/discern_trace` | the session's trace events |
-| `/discern_feedback` | correct / wrong / missing verdicts, optional media retention |
+| `/discern_analyse` | the road safety analysis as a progress stream, then the report: counts, checks, events, tracks, shots, trace |
+| `/discern_ask` | question; answer, grounded flag, the report's tracks and events it rests on, extra tracks and trace |
+| `/discern_feedback` | correct / wrong / missing verdicts on an event or the report, optional media retention |
 | `/discern_cleanup` | delete the session now |
 
 The full contract is in `frontend/API.md`.

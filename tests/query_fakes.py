@@ -10,6 +10,7 @@ from discern.index.video_index import Segment, VideoIndex
 from discern.models.fakes import FakeVLM
 from discern.models.roles import Embeddings, Image
 from discern.query.executors import Services
+from discern.road.schemas import SafetyReport
 from discern.trace import TraceCollector
 from discern.video.types import Shot, Track
 from discern.vision.boxes import Box
@@ -95,13 +96,15 @@ def make_services(
     provider: SpyProvider,
     trace: TraceCollector | None = None,
     index: VideoIndex | None = None,
+    report: SafetyReport | None = None,
 ) -> Services:
     return Services(
-        index=index or make_index(),
+        index=lambda: index or make_index(),
         embedder=ScriptedEmbedder({}),
         vlm=vlm,
         trace=trace or TraceCollector(),
         settings=load_settings("local_lite"),
         frame_size=FRAME_SIZE,
         detect=provider,
+        report=report,
     )

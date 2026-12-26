@@ -5,6 +5,8 @@ from types import ModuleType
 import pytest
 import yaml
 
+from discern.models.registry import load_registry
+
 ROOT = Path(__file__).parents[1]
 
 
@@ -26,8 +28,28 @@ def test_bundle_has_the_app_the_package_and_configs_but_no_data_or_weights(
     assert {"app.py", "requirements.txt", "README.md"} <= files
     assert "src/discern/serve/gradio_app.py" in files
     assert "configs/models.yaml" in files
+    files -= {load_script().HELMET_WEIGHT}  # present only on a machine that trained it
     assert not any(f.startswith(("data/", "weights/")) for f in files)
     assert not any(f.endswith((".pt", ".pth", ".pyc")) for f in files)
+
+
+def test_the_helmet_weight_is_bundled_where_the_registry_looks_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = load_script()
+    assert load_registry()["helmet-yolo"].model_id == script.HELMET_WEIGHT
+    root = tmp_path / "repo"
+    for directory in ("src/discern", "configs", "space"):
+        (root / directory).mkdir(parents=True)
+    monkeypatch.setattr(script, "ROOT", root)
+    monkeypatch.setattr("sys.argv", ["x", "--out", str(tmp_path / "without")])
+    assert script.main() == 0 and "no helmet model" in capsys.readouterr().err
+    weight = root / script.HELMET_WEIGHT
+    weight.parent.mkdir(parents=True)
+    weight.write_bytes(b"weights")
+    monkeypatch.setattr("sys.argv", ["x", "--out", str(tmp_path / "with")])
+    assert script.main() == 0 and "included the helmet weight" in capsys.readouterr().out
+    assert (tmp_path / "with" / script.HELMET_WEIGHT).read_bytes() == b"weights"
 
 
 def test_bundle_refuses_to_overwrite(tmp_path: Path) -> None:
@@ -43,6 +65,7 @@ def test_space_readme_front_matter_and_no_numbers_claimed() -> None:
     assert "sdk: gradio" in head and "app_file: app.py" in head
     assert 'python_version: "3.12"' in head
     assert "%" not in text  # no performance figures in the description
+    assert text.isascii()  # no emoji
 
 
 def test_deploy_workflow_runs_only_on_version_tags() -> None:

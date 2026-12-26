@@ -60,10 +60,8 @@ class QueryThresholds(_Frozen):
 class GpuSeconds(_Frozen):
     """Duration requested for each GPU-decorated call (ZeroGPU `duration`)."""
 
-    clean_image: int
-    detect: int
-    ingest: int
-    index: int
+    analyse: int
+    analyse_per_second: float  # added for every second of clip
     ask: int
 
 
@@ -113,7 +111,8 @@ class Profile(_Frozen):
     vram_budget_gb: float
     max_video_seconds: int
     max_long_side_px: int
-    sample_fps: float
+    sample_fps: float  # safety analysis: its motion checks need about 10
+    question_fps: float  # open-vocabulary search for a question
     models: dict[str, str]  # role -> registry entry name
 
 
