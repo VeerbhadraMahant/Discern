@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import type { SampleReport } from "./src/api/types";
-import type { SampleInfo } from "./src/content/samples";
+import type { SampleReport } from "./src/api/types.ts";
+import type { SampleInfo } from "./src/content/samples.ts";
 
 /** Adding a sample is adding its folder: the site lists whatever public/<folder>/<name>/report.json exists. */
 function readSamples(folder: string): SampleInfo[] {
