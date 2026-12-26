@@ -14,7 +14,7 @@ from PIL import Image as PILImage
 from PIL import ImageDraw
 
 from discern.agent.llm_io import Prompt, load_prompt, structured_call
-from discern.agent.schemas import CrashCheck
+from discern.agent.schemas import CrashCheck, WreckCheck
 from discern.models.roles import VLM, Image
 from discern.road.contact import SAME_SITUATION
 from discern.road.schemas import Check, SafetyEvent
@@ -65,7 +65,8 @@ def watch_for_crashes(
     progress: Callable[[float], None] = lambda fraction: None,
 ) -> CrashWatch:
     """Ask about every window of every shot. A reported hit is asked about once more, as a claim to
-    doubt, with the hit in the middle of the frames. An image shows no movement: it is not asked."""
+    doubt, with the hit in the middle of the frames. Then the first picture is judged alone: a
+    wreck in it is from an earlier crash. An image shows no movement: it is not asked."""
     watch = CrashWatch()
     if is_image(ingest.path):
         return watch
@@ -89,8 +90,13 @@ def watch_for_crashes(
         )
         # a hit without a usable frame number is taken to be in the middle
         number = min(max(answer.hit_frame or 0, 0) or len(window) // 2 + 1, len(window))
-        # contact in frame 1 is what an earlier window saw, or the wreck it left behind
+        # contact in frame 1 is what an earlier window saw
         return answer.model_copy(update={"hit": answer.hit and number > 1, "hit_frame": number})
+
+    def wrecked(frame: SampledFrame) -> bool:
+        before = load_prompt("crash_before")
+        answer = structured_call(vlm, before, {}, WreckCheck, WreckCheck, trace, [frame.image])
+        return answer.crashed
 
     look, doubt = load_prompt("crash_check"), load_prompt("crash_confirm")
     windows = [(f, i) for f in shots.values() if len(f) > 1 for i in _starts(len(f))]
@@ -101,7 +107,7 @@ def watch_for_crashes(
             at = i + (answer.hit_frame or 1) - 1
             first = min(max(0, at - FRAMES // 2), max(0, len(frames) - FRAMES))
             answer = contact(doubt, frames[first : first + FRAMES], answer.what_happens)
-            if answer.hit:
+            if answer.hit and not wrecked(window[0]):
                 _add(watch.hits, window[0].time, window[-1].time, frames[at].time)
         watch.asked += 1
         watch.unanswered += not (answer.hit or answer.what_happens)

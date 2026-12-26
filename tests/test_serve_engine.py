@@ -362,7 +362,8 @@ def test_a_crash_the_vision_model_saw_is_flagged_with_the_whole_frame(
 ) -> None:
     quiet = '{"what_happens": "traffic passes", "hit": false}'
     crash = '{"what_happens": "it falls over", "hit": true, "hit_frame": 3}'
-    vlm = FakeVLM([profile_json("normal"), quiet, crash, crash])
+    clean = '{"what_is_seen": "traffic", "crashed": false}'
+    vlm = FakeVLM([profile_json("normal"), quiet, crash, crash, clean])
     engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0))
     session = engine.analyse(engine.register_upload(clip).id)
     assert session.report is not None
