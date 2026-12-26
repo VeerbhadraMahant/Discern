@@ -1,0 +1,1 @@
+{"excludes": ["frontend/public/", "frontend/index.html", "tests/snapshots/", "tests/prompts/", "space/*.txt", "uv.lock"]}

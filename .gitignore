@@ -38,3 +38,10 @@ build/
 
 # Local test inputs
 input/
+
+# Codebase graph: only what an agent needs to query and update it (see AGENTS.md)
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/manifest.json
+!graphify-out/.graphify_build.json
+!graphify-out/.graphify_labels.json
