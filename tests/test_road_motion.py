@@ -54,6 +54,21 @@ def test_a_panning_camera_is_moving_and_maps_points_back_to_the_first_frame() ->
     assert to_reference(motion, 19, (200.0, 100.0)) == pytest.approx((314.0, 100.0), abs=2.0)
 
 
+def test_each_step_of_a_pan_is_told_in_working_pixels() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
+    steps = [estimator.update(sampled(i, view(world, 20.0 * i)), ()) for i in range(5)]
+    assert steps[0] == (0.0, 0.0)
+    assert np.array(steps[1:]) == pytest.approx(np.array([[20.0, 0.0]] * 4), abs=1.0)
+    estimator.new_shot()
+    assert estimator.update(sampled(5, view(world, 0.0)), ()) == (0.0, 0.0)
+
+
+def test_a_step_is_right_after_the_view_moved_far_from_its_start() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene((3000, 400))
+    steps = [estimator.update(sampled(i, view(world, 24.0 * i)), ()) for i in range(100)]
+    assert np.array(steps[1:])[:, 0] == pytest.approx(np.full(99, 24.0), abs=1.0)
+
+
 def test_a_camera_that_moves_and_then_stops_is_moving() -> None:
     drive = [3.0 * i for i in range(20)]
     assert estimate(drive + [drive[-1]] * 200).kind == "moving"

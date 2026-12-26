@@ -86,16 +86,9 @@ def run_checks(
     ridden = [(r, usable[r.vehicle_track]) for r in riders if r.vehicle_track in usable]
     paths = build_paths(list(usable.values()), camera, frame_size)
     fixed = camera.kind == "fixed"
-    # people on a vehicle move with it: the vehicle stands for them
-    rider_ids = {i for r in riders for i in r.person_tracks}
     aboard, hidden = _covered(paths)
-    everyone = [p for p in paths if p.id not in rider_ids and aboard[p.id].mean() < 0.5]
-    walkers = [
-        (p, ~aboard[p.id] & ~hidden[p.id])
-        for p in everyone
-        # from a moving camera even a standing person seems to move
-        if p.label == "person" and not (fixed and np.median(p.speed) >= RUNNING_SPEED)
-    ]
+    everyone = _outside(paths, riders, aboard)
+    walkers = [(p, ~aboard[p.id] & ~hidden[p.id]) for p in _afoot(everyone, fixed)]
     contacts = pair_events(everyone, not fixed, thresholds)
     if camera.kind == "moving":
         contacts += camera_events(everyone, tracks, camera, frame_size, duration, thresholds)
@@ -141,6 +134,29 @@ def run_checks(
             for c in checks
         ]
     return numbered, checks
+
+
+def _outside(
+    paths: Sequence[Path], riders: Sequence[Rider], aboard: dict[int, Bools]
+) -> list[Path]:
+    """All but the people on a vehicle: they move with it, so the vehicle stands for them."""
+    rider_ids = {i for r in riders for i in r.person_tracks}
+    return [p for p in paths if p.id not in rider_ids and aboard[p.id].mean() < 0.5]
+
+
+def _afoot(everyone: Sequence[Path], fixed: bool) -> list[Path]:
+    # from a moving camera even a standing person seems to move
+    return [
+        p
+        for p in everyone
+        if p.label == "person" and not (fixed and np.median(p.speed) >= RUNNING_SPEED)
+    ]
+
+
+def people_on_foot(
+    paths: Sequence[Path], riders: Sequence[Rider], camera: CameraMotion
+) -> list[Path]:
+    return _afoot(_outside(paths, riders, _covered(paths)[0]), camera.kind == "fixed")
 
 
 def _views(
@@ -280,14 +296,19 @@ def _person_on_road(
                 sure = seconds * (on & clear)[a : b + 1].sum() / shown
                 likely = sure >= t.person_on_road_seconds * (1 + t.review_margin)
                 stays.append((float(p.t[a]), float(p.t[b]), p.id, bool(likely)))
+    caveat = "Discern cannot tell whether crossing there is allowed."
+    return stay_events(stays), Check(kind="person_on_road", ran=True, reason=caveat)
+
+
+def stay_events(stays: Sequence[tuple[float, float, int, bool]]) -> list[SafetyEvent]:
+    """One event per time with people on the road, from (start, end, track id, likely) of each."""
     groups: list[list[tuple[float, float, int, bool]]] = []
     for stay in sorted(stays):
         if groups and stay[0] <= max(s[1] for s in groups[-1]):
             groups[-1].append(stay)
         else:
             groups.append([stay])
-    caveat = "Discern cannot tell whether crossing there is allowed."
-    return [_stay_event(g) for g in groups], Check(kind="person_on_road", ran=True, reason=caveat)
+    return [_stay_event(g) for g in groups]
 
 
 def _stay_event(stays: Sequence[tuple[float, float, int, bool]]) -> SafetyEvent:

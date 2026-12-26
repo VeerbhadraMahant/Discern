@@ -81,6 +81,12 @@ class WreckCheck(BaseModel):
     crashed: bool = False  # so a flag stays when the model gave no usable answer
 
 
+class PlaceCheck(BaseModel):
+    what_is_seen: str = ""  # said before deciding
+    on_a_vehicle: bool = False
+    place: Literal["road", "off_road", "unclear"] = "unclear"
+
+
 class ShotCaption(BaseModel):
     caption: str = Field(min_length=1)
 

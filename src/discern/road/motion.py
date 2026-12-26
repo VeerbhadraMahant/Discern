@@ -95,14 +95,18 @@ class CameraMotionEstimator:
         """A cut: the next frame becomes the reference of the new shot."""
         self._previous: _View | None = None
         self._anchor: _View | None = None
+        self._from_anchor = np.eye(3)  # maps the previous frame into the anchor
 
-    def update(self, frame: SampledFrame, boxes: Sequence[Box]) -> None:
+    def update(self, frame: SampledFrame, boxes: Sequence[Box]) -> tuple[float, float]:
+        """Returns the step from where the centre of this frame is now to where it was in the
+        frame before, in working pixels: (0, 0) at the start of a shot or when it is not known."""
         width, height = frame.size
         scale = min(1.0, FLOW_WIDTH / width)
         size = round(width * scale), round(height * scale)
         small = cv2.resize(frame.image, size, interpolation=cv2.INTER_AREA)
         grey = np.asarray(cv2.cvtColor(small, cv2.COLOR_RGB2GRAY), np.uint8)
         position = np.eye(3)
+        back = np.eye(3)
         if self._previous is not None and self._anchor is not None:
             to_original = frame.original_size[0] / size[0]
             old, new = _follow(self._previous, grey)
@@ -119,14 +123,19 @@ class CameraMotionEstimator:
                 least=ANCHOR_INLIERS * len(self._anchor.points),
             )
             if step is None:
-                self._anchor = self._previous
+                self._anchor, self._from_anchor = self._previous, np.eye(3)
                 step = _fit(old, new, to_original, least=MIN_POINTS)
-            position = self._anchor.to_reference @ (np.eye(3) if step is None else step)
+            step = np.eye(3) if step is None else step
+            position = self._anchor.to_reference @ step
+            back, self._from_anchor = np.linalg.inv(self._from_anchor) @ step, step
         self._maps[frame.index] = (*position[0].tolist(), *position[1].tolist())
         self._previous = _View(
             frame.time, grey, _background_corners(grey, boxes, scale), position
         )
         self._anchor = self._anchor or self._previous
+        centre = np.array([*frame.original_size, 2.0]) / 2
+        dx, dy, _ = (back @ centre - centre) * frame.scale_factor
+        return float(dx), float(dy)
 
     def result(self) -> CameraMotion:
         shift = _busiest_window(self._times, self._shifts)

@@ -313,13 +313,17 @@ class Engine:
     def _embedder(self) -> Any:
         return _OnUse(lambda: self.manager.get("embedder"))
 
+    def _road_detector(self) -> Any:
+        return _OnUse(lambda: self.manager.get("detector_road"))
+
     def _helmet_classifier(self) -> Any:
         """None when its weight is missing: the analysis then says helmets were not checked."""
         try:
-            return self.manager.get("helmet_classifier")
+            self.manager.get("helmet_classifier")
         except Exception as err:
             logger.warning("the helmet model is not available: %s", err)
             return None
+        return _OnUse(lambda: self.manager.get("helmet_classifier"))
 
     # ---- measurement -------------------------------------------------------------------------
 
@@ -405,12 +409,13 @@ class Engine:
         report(looked, "loading the detectors")
         result = analyse(
             ingest,
-            self.manager.get("detector_road"),  # type: ignore[arg-type]
+            self._road_detector(),
             self._helmet_classifier(),
             self._embedder(),
             trace,
             lambda fraction, message: report(looked + (1 - looked) * fraction, message),
             crashes,
+            self._vlm(),
         )
         return ingest, result, trace.events
 

@@ -4,7 +4,7 @@ frame: counts, riders and helmets work, and the checks that need motion are retu
 from collections import Counter
 from collections.abc import Callable, Collection, Sequence
 
-from discern.models.roles import Detector, Embedder
+from discern.models.roles import VLM, Detector, Embedder
 from discern.road.crash import CrashWatch, with_crashes
 from discern.road.detect import (
     detect_road_users,
@@ -13,6 +13,7 @@ from discern.road.detect import (
 )
 from discern.road.events import run_checks
 from discern.road.motion import CameraMotionEstimator
+from discern.road.on_foot import watch_people, with_people
 from discern.road.riders import View, find_riders, judge_helmets, rider_view
 from discern.road.schemas import CameraMotion, Check, Rider, SafetyEvent, SafetyReport
 from discern.trace import TraceCollector
@@ -129,8 +130,8 @@ def _track(
             found = detect_road_users(detector, frame.image, thresholds.road.detection_score)
             if not is_image(ingest.path):  # a photo may well be filled by one car
                 found = without_own_vehicle(found, frame.image)
-            motion.update(frame, [d.box for d in found])
-            builder.update(frame, found)
+            step = motion.update(frame, [d.box for d in found])
+            builder.update(frame, found, step)
             frames += 1
             detections += len(found)
             done = min(frame.time / ingest.info.duration, 1.0) if ingest.info.duration else 1.0
@@ -149,9 +150,11 @@ def analyse(
     trace: TraceCollector,
     progress: Progress | None = None,
     crashes: CrashWatch | None = None,
+    vlm: VLM | None = None,
 ) -> SafetyReport:
     """Detect and track every road user, then run the seven checks and add the `crashes` the
-    vision model saw. Without a helmet classifier the helmet check is returned as not run."""
+    vision model saw. With a `vlm`, people on foot whom the rules did not flag are looked at too.
+    Without a helmet classifier the helmet check is returned as not run."""
     report = progress or (lambda fraction, message: None)
     info, thresholds = ingest.info, ingest.settings.thresholds
     road, image = thresholds.road, is_image(ingest.path)
@@ -178,6 +181,10 @@ def analyse(
         )
         if crashes is not None:
             events, checks = with_crashes(events, checks, crashes)
+        if vlm is not None and not image:
+            report(0.97, "looking at people on foot")
+            watch = watch_people(ingest, tracks, riders, camera, events, vlm, trace)
+            events, checks = with_people(events, checks, watch)
         if helmet_classifier is None and riders:
             checks = _not_run(checks, {"no_helmet"}, NO_HELMET_MODEL)
         if not image and info.duration < road.min_track_seconds:
