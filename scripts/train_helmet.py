@@ -34,7 +34,7 @@ from discern.vision.boxes import Box, clip, expand, iou, scale
 LABELS = {"With Helmet": "helmet", "Without Helmet": "no_helmet"}
 FOLDERS = {"train": "train", "valid": "val", "test": "test"}
 SAME_PICTURE_BITS = 20  # of 256 dHash bits
-RIDER_HEADS = 5.0  # a seated rider's box is about five head boxes tall and three wide
+RIDER_HEADS = 4.5  # rider box over head box height, median 4.4 on 427 riders found by yolo26m
 TRAIN_HEIGHTS = (35, 120)  # rider height in px of the degraded training copies
 TEST_HEIGHTS = (None, 100, 60, 40)  # None: as photographed
 SCORES = (0.3, 0.4, 0.5, 0.6, 0.7, 0.8)

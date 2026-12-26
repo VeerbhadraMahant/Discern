@@ -54,6 +54,12 @@ def test_pedestrian_walking_behind_a_parked_motorcycle_is_not_a_rider() -> None:
     assert riders_of(parked, glimpse) == []
 
 
+def test_pedestrian_pausing_at_a_parked_motorcycle_is_not_a_rider() -> None:
+    parked = make_track(1, "motorcycle", [BIKE] * 30)
+    steps = [*range(-13, 0), *[0] * 4, *range(1, 14)]
+    assert riders_of(parked, make_track(2, "person", [shift(DRIVER, 30 * s) for s in steps])) == []
+
+
 def test_person_beyond_or_in_front_of_the_motorcycle_is_not_a_rider() -> None:
     bike = make_track(1, "motorcycle", moving(BIKE))
     beyond = make_track(2, "person", moving((130, 40, 160, 115)))  # feet above the seat
