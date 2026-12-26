@@ -1,13 +1,16 @@
 """The crash question of the vision model: which frames it is asked about, and what follows."""
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image as PILImage
 
 from discern.agent.llm_io import load_prompt
 from discern.models.fakes import FakeVLM
+from discern.models.roles import Image
 from discern.road.crash import CrashWatch, watch_for_crashes, with_crashes
 from discern.road.schemas import Check, SafetyEvent
 from discern.trace import TraceCollector
@@ -84,6 +87,28 @@ def test_a_crash_that_happened_before_the_window_is_not_a_new_one(clip: VideoIng
     """The model can date an old wreck to a later frame, so the first picture is judged alone."""
     seen = watch(clip, says(4), says(3), WRECK, says(), says(), says())
     assert (seen.hits, seen.asked, seen.unanswered) == ([], 4, 0)
+
+
+def test_the_picture_judged_alone_is_the_first_one_without_a_number(clip: VideoIngest) -> None:
+    shown: list[Sequence[Image]] = []
+
+    class Watcher(FakeVLM):
+        def generate(self, prompt: str, images: Sequence[Image] = ()) -> str:
+            shown.append(images)
+            return super().generate(prompt, images)
+
+    replies = [says(4), says(3), CLEAN, says(), says(), says()]
+    watch_for_crashes(clip, Watcher(replies), TraceCollector())
+    window, (alone,) = shown[0], shown[2]
+    changed = [int(np.any(alone != picture, axis=-1).sum()) for picture in window]
+    ys, xs = np.nonzero(np.any(alone != window[0], axis=-1))
+    assert 0 < changed[0] < min(changed[1:])  # only the number, which is in the top left corner
+    assert ys.max() < 40 and xs.max() < 40
+
+
+def test_a_hit_stays_when_the_first_picture_could_not_be_judged(clip: VideoIngest) -> None:
+    seen = watch(clip, says(4), says(3), "no idea", "no idea", says(), says(), says())
+    assert (len(seen.hits), seen.unanswered) == (1, 0)
 
 
 def test_a_frame_number_the_model_made_up_stays_inside_the_window(clip: VideoIngest) -> None:
