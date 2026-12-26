@@ -93,17 +93,13 @@ def test_no_tracks_still_lists_every_check() -> None:
     assert checks["no_helmet"].ran and checks["overloaded_two_wheeler"].ran
 
 
-def test_bare_head_is_flagged_and_a_weak_verdict_is_review() -> None:
+def test_bare_head_is_flagged_for_review_however_clear_it_looks() -> None:
     clear = Rider(vehicle_track=7, riders=2, frames_seen=20, bare_heads=1, helmeted_heads=1,
                   helmet_score=0.9, t_best=2.0)
     events, _ = run([bike()], [clear])
     assert kinds(events) == ["no_helmet"]
-    assert events[0].certainty == "likely" and events[0].t_peak == 2.0
+    assert events[0].certainty == "review" and events[0].t_peak == 2.0
     assert events[0].track_ids == [7]
-    weak = clear.model_copy(update={"helmet_score": 0.55})
-    assert run([bike()], [weak])[0][0].certainty == "review"
-    brief = clear.model_copy(update={"frames_seen": 2})
-    assert run([bike()], [brief])[0][0].certainty == "review"
 
 
 def test_helmeted_riders_are_not_flagged() -> None:
