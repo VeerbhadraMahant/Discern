@@ -50,7 +50,8 @@ def probe(path: Path) -> VideoInfo:
     if is_image(path):
         with _open_image(path) as still:
             width, height = still.size
-            if still.getexif().get(ORIENTATION_TAG, 1) >= SIDEWAYS:
+            # the PNG reader's own getexif decodes the picture first
+            if PILImage.Image.getexif(still).get(ORIENTATION_TAG, 1) >= SIDEWAYS:
                 width, height = height, width
         return VideoInfo(fps=0.0, duration=0.0, width=width, height=height, frame_count=1)
     with open_video(path) as container:
