@@ -22,9 +22,7 @@ import numpy as np
 from PIL import Image as PILImage
 from PIL import ImageFilter
 
-from discern.config.settings import load_settings
 from discern.eval.datasets import DATA_DIR
-from discern.eval.degrade import low_light
 from discern.eval.metrics import Counts, match_image
 from discern.eval.types import GroundTruthBox
 from discern.models.roles import Detection
@@ -98,15 +96,15 @@ def shrink(crop: Crop, rider_height: float) -> Crop:
 
 
 def road_camera_copy(crop: Crop, rng: random.Random) -> Crop:
+    """A small, slightly blurred copy, darkened with the shot noise that comes with little light."""
     picture, heads, height = shrink(crop, rng.uniform(*TRAIN_HEIGHTS))
     picture = picture.filter(ImageFilter.GaussianBlur(rng.uniform(0.0, 1.0)))
-    dark = low_light(
-        np.asarray(picture),
-        rng.uniform(0.0, 0.7),
-        load_settings("local_lite").thresholds.degrade,
-        np.random.default_rng(rng.randrange(1 << 30)),
-    )
-    return PILImage.fromarray(dark), heads, height
+    dark = rng.uniform(0.0, 1.0)
+    light = (1 - 0.5 * dark) * (np.asarray(picture) / 255.0) ** (1 + dark)
+    photons = 255 - 160 * dark
+    noisy = np.random.default_rng(rng.randrange(1 << 30)).poisson(light * photons) / photons
+    pixels = np.clip(noisy * 255, 0, 255).astype(np.uint8)
+    return PILImage.fromarray(pixels), heads, height
 
 
 def write_yolo(crops: list[Crop], out: Path, split: str) -> None:
@@ -187,7 +185,7 @@ def main() -> None:
     )
     # amp and plots stay off: both make Ultralytics download files.
     YOLO(args.base).train(
-        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=16, workers=2, seed=0,
+        data=out / "data.yaml", epochs=args.epochs, imgsz=IMAGE_SIZE, batch=16, workers=1, seed=0,
         amp=False, plots=False, project=out.resolve(), name="run", verbose=False,
     )
     best = out / "run" / "weights" / "best.pt"
