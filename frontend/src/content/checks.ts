@@ -28,9 +28,9 @@ export const CHECKS: Record<EventKind, { name: string; flags: string; needs: str
   },
   person_on_road: {
     name: "Person on the road",
-    flags: "Someone on foot stays on the carriageway for a second or more.",
-    needs: "Any camera, and vehicles that show where the carriageway is",
-    limit: "It cannot tell whether crossing there is allowed.",
+    flags: "Someone on foot stays on the carriageway for a second or more, by the measurements or as the vision model sees it.",
+    needs: "Any camera. Vehicles that show where the carriageway is make it surer.",
+    limit: "It cannot tell whether crossing there is allowed. The vision model can mistake a pavement for the road, so what only it saw is always for review.",
   },
   wrong_way: {
     name: "Wrong way",

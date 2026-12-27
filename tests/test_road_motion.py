@@ -54,6 +54,33 @@ def test_a_panning_camera_is_moving_and_maps_points_back_to_the_first_frame() ->
     assert to_reference(motion, 19, (200.0, 100.0)) == pytest.approx((314.0, 100.0), abs=2.0)
 
 
+def test_each_step_of_a_pan_is_told_in_working_pixels() -> None:
+    estimator, world = CameraMotionEstimator(THRESHOLDS), scene()
+    steps = [estimator.update(sampled(i, view(world, 20.0 * i)), ()) for i in range(5)]
+    assert steps[0] == (0.0, 0.0)
+    assert np.array(steps[1:]) == pytest.approx(np.array([[20.0, 0.0]] * 4), abs=1.0)
+    estimator.new_shot()
+    assert estimator.update(sampled(5, view(world, 0.0)), ()) == (0.0, 0.0)
+
+
+def test_steps_stay_right_on_a_long_drive_forward() -> None:
+    # A texture that repeats with the distance from its middle, so driving into it never ends.
+    texture = scene((512, 256))
+    y, x = np.mgrid[: SIZE[1], : SIZE[0]].astype(np.float32)
+    x, y = x - SIZE[0] / 4, y - SIZE[1] / 2  # driving towards a point left of the centre
+    turn = ((np.arctan2(y, x) / (2 * np.pi) + 0.5) * 512).astype(np.float32)
+    away = np.log(np.hypot(x, y) + 1e-3) * 512 / (2 * np.pi)
+
+    def ahead(i: int) -> Image:
+        far = ((away - i * np.log(1.1) * 512 / (2 * np.pi)) % 256).astype(np.float32)
+        return np.asarray(cv2.remap(texture, turn, far, cv2.INTER_LINEAR, None, cv2.BORDER_WRAP))
+
+    estimator = CameraMotionEstimator(THRESHOLDS)
+    steps = np.array([estimator.update(sampled(i, ahead(i)), ()) for i in range(420)])
+    # the centre was closer to that point by a tenth in the frame before
+    assert np.median(steps[-20:, 0]) == pytest.approx(-SIZE[0] / 4 * (1 - 1 / 1.1), abs=1.0)
+
+
 def test_a_camera_that_moves_and_then_stops_is_moving() -> None:
     drive = [3.0 * i for i in range(20)]
     assert estimate(drive + [drive[-1]] * 200).kind == "moving"

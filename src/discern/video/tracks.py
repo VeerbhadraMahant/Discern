@@ -25,6 +25,10 @@ MATCH_COST = 0.9
 # Re-identification: how far from the expected place, in mean box sizes, a track may reappear.
 # Looks alone do not tell road users apart: without this, 205 tracks of a busy junction became 80.
 REID_MAX_DISTANCE = 0.5
+# A camera that swings by more than this share of the frame width between two samples moves people
+# past their own box, and none is linked. About half the width of a near pedestrian; the tracker's
+# own motion model copes with less, and correcting every small step lost people it had followed.
+FAST_PAN = 0.02
 SPEED_FRAMES = 6  # sampled frames at the end of a track that give its last speed
 EMBED_BATCH = 64
 
@@ -52,6 +56,7 @@ class TrackBuilder:
         self._alpha = crop_alpha
         self._observations: dict[tuple[int, bool, int], _Observations] = {}
         self._shot = 0
+        self._panned = np.zeros(2)  # sum of the fast camera steps so far, working pixels
         self._trackers = self._new_trackers()
 
     def _new_trackers(self) -> dict[bool, sv.ByteTrack]:
@@ -76,7 +81,15 @@ class TrackBuilder:
         self._shot += 1
         self._trackers = self._new_trackers()
 
-    def update(self, frame: SampledFrame, detections: Sequence[Detection]) -> None:
+    def update(
+        self,
+        frame: SampledFrame,
+        detections: Sequence[Detection],
+        camera_step: tuple[float, float] = (0.0, 0.0),
+    ) -> None:
+        """`camera_step`: see `CameraMotionEstimator.update`."""
+        if np.hypot(*camera_step) >= FAST_PAN * frame.size[0]:
+            self._panned += camera_step
         for is_person in self._trackers:
             self._update(
                 frame, [d for d in detections if (d.label == "person") == is_person], is_person
@@ -91,9 +104,9 @@ class TrackBuilder:
                 warnings.simplefilter("ignore", FutureWarning)
                 tracker.update_with_detections(sv.Detections.empty())
             return
-        xyxy: npt.NDArray[np.float32] = np.array([tuple(d.box) for d in detections], np.float32)
+        boxes = np.array([tuple(d.box) for d in detections]) + np.tile(self._panned, 2)
         found = sv.Detections(
-            xyxy=xyxy,
+            xyxy=boxes.astype(np.float32),
             confidence=np.array([d.score for d in detections], np.float32),
             class_id=np.arange(len(detections)),  # carries the detection index through
         )

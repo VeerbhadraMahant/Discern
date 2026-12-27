@@ -1,0 +1,6 @@
+This is one picture of a street. Look at the person in the red box and decide where they are.
+road: the part of the street that vehicles use, also a crossing, a junction or the space beside a stopped vehicle in the road.
+off_road: a sidewalk, kerb, traffic island, verge or car park, or in front of a building.
+unclear: nobody can be made out in the box, or the place cannot be seen.
+Also say whether this person rides, sits in or stands on any vehicle, bicycles and scooters included.
+First say in at most 25 words what is under and around the feet of this person, then decide.

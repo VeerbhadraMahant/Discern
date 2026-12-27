@@ -147,6 +147,16 @@ def test_a_clip_too_short_to_follow_anyone_is_not_reported_as_checked(tmp_path: 
     assert {(c.ran, c.reason) for c in report.checks} == {(False, TOO_SHORT)}
 
 
+def test_somebody_is_followed_while_the_camera_swings(tmp_path: Path) -> None:
+    rough = np.random.default_rng(0).integers(60, 140, (24, 150, 1), np.uint8)
+    world = rough.repeat(8, axis=0).repeat(8, axis=1).repeat(3, axis=2)
+    world[60:130, 480:500] = BLUE  # a pole-thin person; the view moves on by more than that
+    views = [world[:, 24 * i : 24 * i + SIZE[0]] for i in range(8, 20)]
+    report = run(ingest(write_clip(tmp_path / "swing.mp4", views, fps=10)), None)
+    (track,) = report.tracks
+    assert (track.label, len(track.frames) >= 10) == ("person", True)
+
+
 def test_an_empty_scene_is_a_report_with_no_events(tmp_path: Path) -> None:
     path = tmp_path / "empty.png"
     PILImage.fromarray(np.asarray(background(3, 90, SIZE))).save(path)

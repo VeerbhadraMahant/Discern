@@ -181,3 +181,30 @@ def test_reid_of_a_single_track_is_a_noop() -> None:
     (track,) = build(moving(6))
     assert merge_tracks([track], ColourEmbedder(), VIDEO) == [track]
     assert np.isfinite(track.mean_score)
+
+
+def pan(step: int, steps: int = 8) -> list[Track]:
+    """Somebody who stands still while the camera pans `step` pixels a frame."""
+    x = 60 + step * steps
+    world = frame_with_box((x, 20, x + 16, 60), RED, background(size=(1200, 96)))
+    builder = TrackBuilder(VIDEO, FPS, THRESHOLDS.grouping.alpha)
+    for i in range(steps):
+        f = frame(i, world[:, step * i : step * i + 320])
+        builder.update(f, detect(f.image, label="person"), (step if i else 0, 0.0))
+    return builder.tracks()
+
+
+def test_somebody_is_followed_through_a_fast_pan() -> None:
+    (track,) = pan(24)  # more than the person's width between two frames
+    assert len(track.frames) >= 7
+    first, last = (track.frames[f(track.frames)] for f in (min, max))
+    assert first.x1 - last.x1 == 24 * (len(track.frames) - 1)  # stored where they were seen
+
+
+def test_a_slow_pan_is_left_to_the_tracker() -> None:
+    builder = TrackBuilder(VIDEO, FPS, THRESHOLDS.grouping.alpha)
+    for i in range(12):  # 3 px wide: a shift of 3 px, 1.9% of the frame, would lose this post
+        f = frame(i, frame_with_box((60, 20, 63, 60)))
+        builder.update(f, detect(f.image), (3.0, 0.0))
+    (track,) = builder.tracks()
+    assert len(track.frames) >= 11

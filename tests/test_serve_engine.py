@@ -1,6 +1,7 @@
 import ast
 import pickle
 import sys
+import weakref
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from types import ModuleType
@@ -30,7 +31,14 @@ from discern.serve.session import SessionStore, UploadRejected
 from discern.video.render import plays_in_browser
 from discern.video.types import VideoError
 from discern.vision.boxes import Box
-from tests.synth_video import ColourEmbedder, find_box, settings_for, write_clip
+from tests.synth_video import (
+    BLUE,
+    ColourEmbedder,
+    background,
+    find_box,
+    settings_for,
+    write_clip,
+)
 from tests.test_road_analyse import SIZE, BareHeads, RoadDetector, scene
 from tests.test_video_pipeline import profile_json
 
@@ -82,6 +90,7 @@ def make_engine(
     settings: Settings = SETTINGS,
     clock: Clock | None = None,
     helmet: bool = True,
+    loader: Any = None,
 ) -> Engine:
     store = SessionStore(
         tmp_path / "sessions", settings.thresholds.serve.ttl_seconds, clock or Clock()
@@ -89,7 +98,7 @@ def make_engine(
     return Engine(
         settings,
         load_registry(),
-        loader=make_loader(vlm, helmet),
+        loader=loader or make_loader(vlm, helmet),
         store=store,
         feedback_root=tmp_path / "feedback",
     )
@@ -374,6 +383,39 @@ def test_a_crash_the_vision_model_saw_is_flagged_with_the_whole_frame(
     assert shown.shape[:2] == (SIZE[1], SIZE[0])
     motorcycle = find_box(shown, 0)
     assert motorcycle is not None and motorcycle.x1 == pytest.approx(20 + 5 * 16, abs=4)  # 1.6 s
+
+
+def test_somebody_the_rules_do_not_flag_is_looked_at_by_the_vision_model(tmp_path: Path) -> None:
+    walker = background(3, 90, SIZE).copy()
+    walker[60:130, 100:130] = BLUE  # no vehicle has shown where the road is
+    clip = write_clip(tmp_path / "walker.mp4", [walker] * 30, fps=10)
+    on_road = '{"what_is_seen": "asphalt", "place": "road"}'
+    others: list[weakref.ref[Any]] = []
+
+    class Watcher(SceneVLM):
+        def generate(self, prompt: str, images: Sequence[Image] = ()) -> str:
+            # the small card does not hold the detectors next to the vision model
+            assert [ref() for ref in others if ref() is not None] == []
+            return super().generate(prompt, images)
+
+    vlm = Watcher([profile_json("normal"), *[on_road] * 3])
+    load = make_loader(vlm)
+
+    def loader(entry: RegistryEntry) -> object:
+        model = load(entry)
+        if model is not vlm:
+            others.append(weakref.ref(model))
+        return model
+
+    engine = make_engine(tmp_path, vlm, settings_for(sample_fps=10.0), loader=loader)
+    sid = engine.register_upload(clip).id
+    engine.analyse(sid)
+    report = engine.session(sid).report
+    assert report is not None
+    (event,) = report.events
+    assert (event.kind, event.certainty, event.track_ids) == ("person_on_road", "review", [1])
+    assert next(c for c in report.checks if c.kind == event.kind).ran
+    assert "place_check" in {e.node for e in engine.session(sid).trace}
 
 
 def test_a_failure_after_the_analysis_does_not_cost_the_analysis_again(

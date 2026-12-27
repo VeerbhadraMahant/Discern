@@ -78,7 +78,7 @@ It uses open models only, costs nothing to run, and works on an 8 GB laptop GPU.
 | Near miss | fixed and moving | two road users close fast enough to touch within 1 second, one of them brakes or swerves, and they do not touch |
 | No helmet | fixed and moving | a rider's head is bare in most clear views |
 | Overloaded two-wheeler | fixed and moving | more than two people ride one two-wheeler in most clear views |
-| Person on the road | fixed and moving | someone on foot stays on the carriageway for at least 1 second |
+| Person on the road | fixed and moving | someone on foot stays on the carriageway for at least 1 second, by the measurements or as the vision model sees it |
 | Wrong way | fixed only | a vehicle moves against the established flow of that stretch of road |
 | Stopped vehicle | fixed only | a vehicle stands still for 8 seconds where traffic normally moves, and is not in a queue |
 
@@ -149,15 +149,17 @@ flowchart TB
     RICK --> RIDE[Riders and helmets]
     CAM --> CHK[Seven checks<br/>plain code]
     RIDE --> CHK
-    CHK --> REP[Safety report]
+    CHK --> FOOT[Do other people on foot<br/>stand on the road?<br/>vision model]
+    FOOT --> REP[Safety report]
     REP --> Q[Questions]
 ```
 
 </details>
 
-- **Checks are code, with one exception.** Every count, time and distance is computed. The vision-language
+- **Checks are code, with two exceptions.** Every count, time and distance is computed. The vision-language
   model labels scene conditions, reads questions and phrases answers. It also looks for crashes, because
-  tracking fails in exactly those moments: what only the model saw is always marked for review.
+  tracking fails in exactly those moments, and for people on the road where no traffic shows that there is one.
+  What only the model saw is always marked for review.
 - **No calibration.** Speeds and gaps are measured in the road user's own lengths.
 - **The road is learned from the traffic.** The carriageway is where vehicles drive, and the direction of
   flow comes from the other vehicles, so nothing depends on which side a country drives on.
@@ -220,30 +222,47 @@ never judged.
 **Real clips.** Seven clips from Wikimedia Commons, 6.3 minutes in all: four from moving vehicles and three from
 fixed cameras. An AI agent labelled them by reading frames, not a person. The labels are in
 `tests/fixtures/road_labels/`. All seven, and the six windows cut from them, were run with the `local_lite` profile on
-26 December 2026 (commit `00eb986`). Flags are scored on the seven whole clips only:
+27 December 2026 (commit `82e17bd`). Flags are scored on the seven whole clips only:
 
 | Check | Labelled moments found | Flags that were right |
 |-|-|-|
 | Possible collision | 4 of 5 | 3 of 3 |
 | Near miss | 0 of 1 | 0 of 4 |
 | No helmet | 1 of 4 bare-headed riders | 0 of 1 |
-| Person on the road | 2 of 7 | 13 of 13, 12 of them at one junction where people are on the road all the time |
+| Person on the road | 4 of 7 | 16 of 16, 12 of them at one junction where people are on the road all the time |
 | Overloaded, wrong way, stopped vehicle | none in the clips | no flags |
 
 "Flags that were right" counts only clips where every moment of that kind is labelled. That is why the helmet flag
-that found the labelled rider is not in it.
+that found the labelled rider is not in it. Three more flags for people on the road are not in it either: they match
+only moments that the labels call arguable, such as an officer on the hard shoulder. A flag is right when it overlaps a
+labelled moment in time, and one long stay can give two flags.
 
 All three collision flags came from the vision model; the measurements alone found none, as in the first complete run.
 A collision counts as found when a flag overlaps it in time. One of the four counts only for that reason: it came about
-2 seconds after another crash, and the model did not see it. The other checks score as they did in the first run.
+2 seconds after another crash, and the model did not see it. Near misses and helmets score as they did in the first run.
 
-Until this run two of five collision flags were false: both showed what an earlier crash in the same clip had left
+Until the run before this one two of five collision flags were false: both showed what an earlier crash in the same clip had left
 behind. The first picture of a reported hit is now also judged alone, and a wreck in it drops the flag. On pictures
 from other sources the model saw the crash in 45 of 56 accident pictures, some of which show no clear wreck, and
 wrongly saw one in 1 of 60 ordinary traffic photos. Four more accident pictures are left out, because they had been
 seen before the question was written; no script in this repository repeats this small test yet. The fix was made because of these clips, so 3 of 3 is not proof
 that such flags are gone. It can also hide a real crash: a second one while a wreck is in view, or one the model only
 notices after the contact.
+
+The run before this one found 2 of the 7 people on the road. Two changes found two more. The tracker now takes
+the camera's own movement out when the camera swings fast. And people on foot whom the measurements do not flag are
+shown to the vision model, which says where they stand; two pictures in a row on the road make a flag, always for
+review. The wording of that question was settled on 125 people in photos from other sources and then checked once on
+98 others. Two AI agents had labelled where each stands, and the 18 they disagreed on or could not judge are left out:
+
+| Where the person is | The model said "on the road" |
+|-|-|
+| On the road | 22 of 25 |
+| Beside the road | 3 of 40 |
+| On or in a vehicle | 0 of 15 |
+
+No script in this repository repeats this small test yet. In a report a false flag needs two
+such mistakes in a row, which can happen because both pictures show the same person in the same place.
 
 **The limits of the checks and the question put to the model were set while looking at these same clips, so expect less
 on new footage.**
@@ -255,8 +274,8 @@ What went wrong, from the frames and the recorded decisions:
 - *Three of the false near misses* are cars driving past behind standing cattle: from a low camera the rule takes them
   to be at the same distance. *The fourth* is the camera car stopping behind a parked one, which seemed to rush
   closer: its box first covered only half of it, and the video nearly froze for about a second and then jumped.
-- *Of the five missed people on the road,* two were never followed. Three were, but not where the program knows that
-  there is road.
+- *Of the three missed people on the road,* one was hardly detected. The vision model saw the other two and was
+  wrong: it took one beside an open car door to be in the car, and one walking on the road to be on the pavement.
 
 | Also measured in that run | Result |
 |-|-|
@@ -280,13 +299,15 @@ What went wrong, from the frames and the recorded decisions:
 - **It flags harmless ones.** All four near misses on the test clips were false. A zoom or a jump in the picture can
   look like something closing in, and the vision model can mistake a wiper or an old wreck for a crash.
 - **Overloading, wrong way and stopped vehicles have only been tested on made-up scenes.** No test clip shows one.
-- **People beside a dashcam's own path are often missed,** because no traffic shows that the road is there.
+- **Some people on the road are missed.** Where no traffic shows that there is road, only the vision model can tell,
+  and it is sometimes wrong. It answers at most 16 questions about people in a clip, nearest people first; the report
+  says how many moments it did not judge.
 - **Helmets:** a dark helmet seen from behind can look like hair, so every helmet flag is for review.
 - **Counts in dense traffic are too high,** and far-away people and motorcycles are missed.
 - **Every check needs road users that are large and visible enough.** The report says when they were not.
-- **Speed:** about 7.5 seconds of work for each second of video on an RTX 4060 laptop, plus loading the models.
-- **The free online analyser is small.** It takes clips up to 30 seconds: a 15-second clip needs about 40 seconds
-  of GPU time, and a visitor without a Hugging Face login gets 2 minutes and only a few runs a day. Questions
+- **Speed:** about 8.3 seconds of work for each second of video on an RTX 4060 laptop, plus loading the models.
+- **The free online analyser is small.** It takes clips up to 30 seconds: a 15-second clip needed about 40 seconds
+  of GPU time before the questions about people on foot were added, and a visitor without a Hugging Face login gets 2 minutes and only a few runs a day. Questions
   about the safety checks need no GPU unless they name a time, other questions do.
 
 ## 7. Tests, CI and deployment

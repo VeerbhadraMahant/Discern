@@ -20,5 +20,5 @@ export const RESULTS: MeasuredResult[] = [
   { what: "Bare heads found", value: "0.53", metric: "share of bare heads found; 0.94 of those reported were right", data: "198 held-out pictures, riders 100 pixels tall" },
   { what: "Collisions", value: "4 of 5", metric: "labelled collisions fall inside a flag, one of them only because it came 2 seconds after another; all 3 flags were right", data: CLIPS },
   { what: "Near misses", value: "0 of 1", metric: "labelled near misses found; all 4 flags were wrong", data: CLIPS },
-  { what: "Person on the road", value: "2 of 7", metric: "labelled moments found; all 13 flags were right, 12 of them at one junction", data: CLIPS },
+  { what: "Person on the road", value: "4 of 7", metric: "labelled moments found; all 16 scored flags were right, 12 of them at one junction, and 3 more were too doubtful to score", data: CLIPS },
 ];
